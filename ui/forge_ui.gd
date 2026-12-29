@@ -37,6 +37,8 @@ var overlay: Control
 var settings_panel: Control
 var _toast_tween: Tween
 var hold_button: Button
+var story: bool = false
+var show_temp: float = -1.0
 
 
 func _ready() -> void:
@@ -265,8 +267,8 @@ func update_status(s: ForgeSession, color: Color, color_name: String, show_swatc
 	(status["swatch_title"] as Label).visible = show_swatch
 	swatch.visible = show_swatch
 	swatch_style.bg_color = color
-	swatch_text.visible = show_swatch and Settings.values["color_label"]
-	swatch_text.text = color_name
+	swatch_text.visible = show_swatch and (Settings.values["color_label"] or show_temp >= 0.0)
+	swatch_text.text = (color_name if Settings.values["color_label"] else "") + ("　%d°C" % roundi(show_temp) if show_temp >= 0.0 else "")
 
 
 func _build_bottom() -> void:
@@ -390,7 +392,7 @@ func _overlay(dim: float, h: int, vert: int, m: Array) -> VBoxContainer:
 
 func show_title(weapons: Dictionary, history: Array) -> void:
 	var v: VBoxContainer = _overlay(0.28, Control.SIZE_SHRINK_BEGIN, Control.SIZE_SHRINK_CENTER, [120, 0, 0, 0])
-	var t: Label = _label("王都鍛造師", 104, INK, serif)
+	var t: Label = _label("鍛造練習", 92, INK, serif)
 	_outline(t)
 	v.add_child(t)
 	var sub: Label = _label("祖父留下一間武器店，和一座還溫著的爐子。", 30, INK)
@@ -399,7 +401,7 @@ func show_title(weapons: Dictionary, history: Array) -> void:
 	var h: HBoxContainer = HBoxContainer.new()
 	h.add_theme_constant_override("separation", 22)
 	v.add_child(h)
-	for id: String in ["dagger", "sword"]:
+	for id: String in ["dagger", "sword", "spear"]:
 		var w: Dictionary = weapons[id]
 		var b: Button = button("", "", id == "dagger")
 		b.name = "Pick_" + id
@@ -424,6 +426,9 @@ func show_title(weapons: Dictionary, history: Array) -> void:
 		var hl: Label = _label("最近的作品：" + "　".join(line), 24, HOT)
 		_outline(hl)
 		v.add_child(hl)
+	var back: Button = button("回主選單", "back_to_menu")
+	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	v.add_child(back)
 	var d: Label = _label("本遊戲簡化了鍛造過程，請勿據此實際操作。", 21, MUTED)
 	_outline(d)
 	v.add_child(d)
@@ -480,6 +485,9 @@ func _result_buttons(v: VBoxContainer, spare: int) -> void:
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_theme_constant_override("separation", 18)
 	v.add_child(h)
+	if story:
+		h.add_child(button("完成　回到店裡" if not Game.away() else "完成　回到營地", "finish_story", true))
+		return
 	if spare > 0:
 		h.add_child(button("用剩下的鋼錠再打一把", "again_ingot", true))
 	h.add_child(button("重新冶煉", "again", spare == 0))
@@ -521,5 +529,6 @@ func toggle_settings() -> void:
 	var hb: HBoxContainer = HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 18)
 	hb.add_child(button("繼續", "settings", true))
-	hb.add_child(button("回到標題", "title_from_settings"))
+	if not story:
+		hb.add_child(button("回到標題", "title_from_settings"))
 	v.add_child(hb)

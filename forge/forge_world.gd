@@ -18,6 +18,7 @@ var steel_mesh: MeshInstance3D
 var steel_mat: StandardMaterial3D
 var steel_light: OmniLight3D
 var hilt: Node3D
+var pole: Node3D
 var hammer: Node3D
 var fire_light: OmniLight3D
 var coal_mat: StandardMaterial3D
@@ -272,6 +273,9 @@ func _build_steel() -> void:
 	hilt = Node3D.new()
 	hilt.visible = false
 	steel.add_child(hilt)
+	pole = Node3D.new()
+	pole.visible = false
+	steel.add_child(pole)
 	var brass: StandardMaterial3D = _mat(Color("#b58a3e"), 0.35, 0.5)
 	_add(hilt, _box(0.07, 0.07, 0.52), brass, Vector3(0.3, 0, 0))
 	_add(hilt, _cyl(0.045, 0.05, 0.46, 10), _mat(Color("#5a2a22")), Vector3(0.05, 0, 0), Vector3(0, 0, 90))
@@ -394,6 +398,23 @@ func swing(judgement: String, heat: float) -> void:
 	if heat > 750.0:
 		sparks.restart()
 	shake = {"perfect": 0.05, "good": 0.03, "miss": 0.015}.get(judgement, 0.01)
+
+
+## 完成後裝上握柄或木柄
+func assemble(id: String, on: bool) -> void:
+	hilt.visible = on and id in ["sword", "dagger"]
+	pole.visible = on and id in ["spear", "axe", "pickaxe"]
+	for c: Node in pole.get_children():
+		c.queue_free()
+	if not pole.visible:
+		return
+	var wood: StandardMaterial3D = _mat(Color("#7b5232"))
+	var x: float = steel_mesh.position.x
+	if id == "spear":
+		_add(pole, _cyl(0.05, 0.05, 1.7, 10), wood, Vector3(x - 0.7, 0, 0), Vector3(0, 0, 90))
+	else:
+		var at: float = x + (0.12 if id == "axe" else 0.75)
+		_add(pole, _cyl(0.05, 0.06, 1.7, 10), wood, Vector3(at, 0, 0.62), Vector3(90, 0, 0))
 
 
 func splash(medium: String) -> void:

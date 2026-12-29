@@ -6,7 +6,7 @@ const N: int = 30
 
 
 static func length_of(id: String, p: float) -> float:
-	return lerpf(0.8, 2.15 if id == "sword" else 1.2, p)
+	return lerpf(0.8, {"sword": 2.15, "dagger": 1.2, "spear": 0.95, "axe": 0.75, "pickaxe": 1.5}[id], p)
 
 
 static func build(id: String, p: float) -> ArrayMesh:
@@ -44,8 +44,18 @@ static func _ring(id: String, p: float, t: float) -> PackedVector3Array:
 	if t < 0.16:
 		w = 0.042
 		h = 0.022
+	match id:
+		"spear":
+			w = 0.05 if t < 0.25 else 0.15 * (1.0 - (t - 0.25) / 0.75) + 0.004
+			h = 0.035 if t < 0.25 else 0.018
+		"axe":
+			w = 0.10 if t < 0.35 else lerpf(0.10, 0.36, pow((t - 0.35) / 0.65, 1.3))
+			h = lerpf(0.09, 0.006, t)
+		"pickaxe":
+			w = 0.075 * (1.0 - pow(absf(t * 2.0 - 1.0), 2.4)) + 0.012
+			h = 0.06 * (1.0 - pow(absf(t * 2.0 - 1.0), 2.0)) + 0.008
 	var tip: float = 0.86 if id == "sword" else 0.66
-	if t > tip:
+	if t > tip and id in ["sword", "dagger"]:
 		var u: float = (t - tip) / (1.0 - tip)
 		w *= maxf(0.02, 1.0 - pow(u, 1.8))
 	var hw: float = lerpf(0.12, w, lp)
@@ -57,6 +67,12 @@ static func _ring(id: String, p: float, t: float) -> PackedVector3Array:
 	hw *= 1.0 + 0.10 * rough * sin(t * 21.0 + 1.3)
 	top *= 1.0 + 0.16 * rough * sin(t * 33.0)
 	var x: float = t * length_of(id, p)
+	if id == "pickaxe":
+		var bow: float = -0.22 * lp * pow(absf(t * 2.0 - 1.0), 2.0)
+		var out_: PackedVector3Array = PackedVector3Array()
+		for c: Vector3 in [Vector3(x, edge, hw), Vector3(x, top, hw * flat_part), Vector3(x, top, -hw * flat_part), Vector3(x, edge, -hw), Vector3(x, -edge, -hw), Vector3(x, -top, -hw * flat_part), Vector3(x, -top, hw * flat_part), Vector3(x, -edge, hw)]:
+			out_.append(c + Vector3(0, 0, -bow))
+		return out_
 	return PackedVector3Array([
 		Vector3(x, edge, hw), Vector3(x, top, hw * flat_part), Vector3(x, top, -hw * flat_part), Vector3(x, edge, -hw),
 		Vector3(x, -edge, -hw), Vector3(x, -top, -hw * flat_part), Vector3(x, -top, hw * flat_part), Vector3(x, -edge, hw)])

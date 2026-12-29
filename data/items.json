@@ -1,0 +1,22 @@
+{
+ "iron_ore":{"name":"鐵礦石","sell":4,"buy":12,"desc":"最常見的礦石。4 份可以煉一爐。"},
+ "rich_ore":{"name":"磁鐵礦","sell":12,"desc":"雜質少的好礦石，能煉出純度更高的鋼。"},
+ "charcoal":{"name":"木炭","sell":2,"buy":5,"desc":"燃料，也決定鋼的含碳量。"},
+ "raw_meat":{"name":"生肉","sell":5,"buy":12,"desc":"在營火烤過，或帶回家下廚。"},
+ "vegetable":{"name":"蔬菜","sell":3,"buy":8,"desc":"和生肉一起下廚。"},
+ "slime_gel":{"name":"黏液","sell":9,"desc":"史萊姆身上的膠質，皮匠會收。"},
+ "wolf_fang":{"name":"狼牙","sell":15,"desc":"角狼的牙，又硬又利。"},
+ "hide":{"name":"獸皮","sell":12,"desc":"可以做成風箱和護具。"},
+ "shell":{"name":"岩殼","sell":18,"desc":"岩殼蟲背上的硬殼，含有鐵質。"},
+ "night_crystal":{"name":"夜晶","sell":42,"desc":"只在夜裡從魔物身上凝結的結晶。"},
+ "moss":{"name":"毒苔","sell":16,"desc":"沼澤深處的發光苔。"},
+ "thorn":{"name":"鐵荊棘","sell":22,"desc":"硬得像鐵絲的藤蔓。"},
+ "frost_horn":{"name":"霜角","sell":26,"desc":"永遠冰冷的角。"},
+ "ice_crystal":{"name":"冰晶","sell":28,"desc":"雪山的結晶。"},
+ "black_scale":{"name":"黑鱗","sell":32,"desc":"焦土魔物的鱗片。"},
+ "ember_stone":{"name":"餘燼石","sell":36,"desc":"握在手裡仍有餘溫。"},
+ "golem_core":{"name":"巨像核心","key":true,"desc":"熔爐巨像胸口的鐵心，純得不可思議。"},
+ "tree_heart":{"name":"母樹之心","key":true,"desc":"沼澤恢復平靜的證明。"},
+ "ice_crown":{"name":"冰冠","key":true,"desc":"雪山之主的角冠。"},
+ "black_seal":{"name":"黑鐵印","key":true,"desc":"打開魔王城大門的印記。"}
+}

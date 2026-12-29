@@ -8,7 +8,8 @@ var _pool: Array[AudioStreamPlayer] = []
 
 
 func _ready() -> void:
-	for n: String in ["hit_perfect", "hit_good", "hit_miss", "hit_cold", "tick", "click", "magnet", "quench", "crack", "finish", "fail"]:
+	for n: String in ["hit_perfect", "hit_good", "hit_miss", "hit_cold", "tick", "click", "magnet", "quench", "crack", "finish", "fail",
+			"swing", "hit_flesh", "hit_heavy", "hurt", "roll", "step", "warn", "slam", "roar", "stagger", "kill", "shot", "skill", "block", "heal", "coin", "page", "mine", "door"]:
 		_streams[n] = load("res://assets/audio/%s.wav" % n)
 	for n: String in LOOPS:
 		var w: AudioStreamWAV = (load("res://assets/audio/%s.wav" % n) as AudioStreamWAV).duplicate()
@@ -33,6 +34,37 @@ func play(sound: String, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 			p.pitch_scale = pitch
 			p.play()
 			return
+
+
+var _music: AudioStreamPlayer
+var _track: String = ""
+
+
+func music(track: String) -> void:
+	if track == _track:
+		return
+	_track = track
+	if _music:
+		var old: AudioStreamPlayer = _music
+		var tw: Tween = create_tween()
+		tw.tween_property(old, "volume_db", -50.0, 1.2)
+		tw.tween_callback(old.queue_free)
+		_music = null
+	if track == "":
+		return
+	_music = AudioStreamPlayer.new()
+	var st: AudioStreamOggVorbis = load("res://assets/audio/music_%s.ogg" % track)
+	st.loop = true
+	_music.stream = st
+	_music.volume_db = -50.0
+	add_child(_music)
+	_music.play()
+	create_tween().tween_property(_music, "volume_db", linear_to_db(maxf(0.0001, float(Settings.values["music"]) * 0.55)), 1.5)
+
+
+func music_volume() -> void:
+	if _music:
+		_music.volume_db = linear_to_db(maxf(0.0001, float(Settings.values["music"]) * 0.55))
 
 
 ## 每幀呼叫，level 0 到 1，音量平滑變化

@@ -1,0 +1,4 @@
+{"bellows":{"name":"好風箱","price":400,"desc":"爐溫上升速度 +25%"},
+ "thermo":{"name":"溫度筆記","price":300,"desc":"鍛造時顯示溫度數字"},
+ "shelf":{"name":"陳列櫃","price":350,"desc":"陳列位從 2 個變成 4 個"},
+ "anvil":{"name":"新鐵砧","price":600,"desc":"「良好」判定放寬到 170 毫秒"}}

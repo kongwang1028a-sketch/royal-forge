@@ -1,11 +1,192 @@
 {
-  "smelt":   {"ore": 4, "ore_purity": 0.9, "charcoal_min": 2, "charcoal_max": 8},
-  "furnace": {"min": 700.0, "max": 1350.0, "start": 950.0, "rise": 160.0, "fall": 70.0, "quench_start": 700.0, "steel_start_quench": 500.0},
-  "strike":  {"beat": 0.9, "perfect": 0.06, "good": 0.14, "perfect_wide": 0.10, "good_wide": 0.22,
-              "score_perfect": 1.0, "score_good": 0.7, "score_miss": 0.3, "min_temp": 600.0,
-              "purity_temp": 1000.0, "purity_gain": 0.01, "purity_gain_max": 0.10},
-  "damage":  {"burn_per_sec": 8.0, "crack": 50.0},
-  "magnet":  {"curie": 770.0},
-  "temper":  {"accel": 40.0, "decel": 90.0, "max_rate": 42.0, "max_temp": 600.0},
-  "grind":   {"seconds": 10.0, "target": 20.0, "band": 3.5, "band_wide": 5.5, "drift": 34.0, "control": 95.0, "damping": 3.0}
+ "smelt": {
+  "ore": 4,
+  "ore_purity": 0.9,
+  "charcoal_min": 2,
+  "charcoal_max": 8
+ },
+ "furnace": {
+  "min": 700.0,
+  "max": 1350.0,
+  "start": 950.0,
+  "rise": 160.0,
+  "fall": 70.0,
+  "quench_start": 700.0,
+  "steel_start_quench": 500.0
+ },
+ "strike": {
+  "beat": 0.9,
+  "perfect": 0.06,
+  "good": 0.14,
+  "perfect_wide": 0.1,
+  "good_wide": 0.22,
+  "score_perfect": 1.0,
+  "score_good": 0.7,
+  "score_miss": 0.3,
+  "min_temp": 600.0,
+  "purity_temp": 1000.0,
+  "purity_gain": 0.01,
+  "purity_gain_max": 0.1
+ },
+ "damage": {
+  "burn_per_sec": 8.0,
+  "crack": 50.0
+ },
+ "magnet": {
+  "curie": 770.0
+ },
+ "temper": {
+  "accel": 40.0,
+  "decel": 90.0,
+  "max_rate": 42.0,
+  "max_temp": 600.0
+ },
+ "grind": {
+  "seconds": 10.0,
+  "target": 20.0,
+  "band": 3.5,
+  "band_wide": 5.5,
+  "drift": 34.0,
+  "control": 95.0,
+  "damping": 3.0
+ },
+ "day": {
+  "start": 360,
+  "end": 1440,
+  "collapse_start": 480,
+  "night": 1200,
+  "daily_cost": 80,
+  "debt_limit": 3,
+  "walk_fatigue": 4,
+  "walk_food": 4
+ },
+ "start": {
+  "gold": 200,
+  "items": {
+   "iron_ore": 8,
+   "charcoal": 12
+  },
+  "ingots": [
+   [
+    0.78,
+    0.88,
+    "祖父留下的鋼錠"
+   ],
+   [
+    0.68,
+    0.88,
+    "祖父留下的鋼錠"
+   ]
+  ]
+ },
+ "cost": {
+  "smelt": [
+   60,
+   10,
+   5
+  ],
+  "forge": [
+   180,
+   30,
+   15
+  ],
+  "mine": [
+   20,
+   5,
+   3
+  ],
+  "travel": [
+   30,
+   3,
+   2
+  ],
+  "shop": [
+   120,
+   8,
+   5
+  ],
+  "repair": [
+   30,
+   5,
+   2
+  ],
+  "grill": [
+   15,
+   1,
+   0
+  ],
+  "cook": [
+   40,
+   3,
+   0
+  ],
+  "eat": [
+   45,
+   0,
+   0
+  ],
+  "pray": [
+   15,
+   0,
+   0
+  ]
+ },
+ "food": {
+  "grill": 25,
+  "cook": 50,
+  "restaurant": 60,
+  "restaurant_price": 25,
+  "cook_bonus": 10
+ },
+ "ingot_shop": {
+  "price": 60,
+  "carbon": 0.6,
+  "purity": 0.75
+ },
+ "affinity": {
+  "start": 10,
+  "full": 8,
+  "great": 12,
+  "partial": 2,
+  "late": -3,
+  "chat": 1,
+  "quest": 15
+ },
+ "player": {
+  "hp": 100,
+  "hp_per_boss": 15,
+  "stamina": 100,
+  "regen": 35,
+  "regen_delay": 0.6,
+  "overdraw": 20,
+  "walk": 3.6,
+  "run": 5.4,
+  "light_cost": 18,
+  "heavy_cost": 35,
+  "roll_cost": 25,
+  "run_cost": 12,
+  "heavy_mult": 1.8,
+  "roll_dist": 3.5,
+  "potion_heal": 40,
+  "potions": 3,
+  "buffer": 8,
+  "fist": 6,
+  "light": [
+   12,
+   5,
+   16
+  ],
+  "heavy": [
+   28,
+   6,
+   28
+  ],
+  "roll": [
+   3,
+   15,
+   32
+  ],
+  "drink": 70
+ },
+ "night_mult": 1.5
 }

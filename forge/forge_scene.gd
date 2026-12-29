@@ -1,4 +1,7 @@
 extends Node3D
+
+signal done(session: ForgeSession, extra_minutes: int)
+signal back_to_menu
 ## M0 主流程：接收輸入、推動 ForgeSession、更新畫面與聲音。
 
 var weapons: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/weapons.json"))
@@ -16,6 +19,8 @@ var last_tick: int = 0
 var mouse_held: bool = false
 var risk_label: Label
 var magnet_label: Label
+## 故事模式由 Main 填入：recipe、carbon、purity、name、thermo、bellows、anvil、tired。空的代表練習模式。
+var ctx: Dictionary = {}
 var _run: int = 0                # 每次重開 +1，讓舊的等待流程失效
 
 
@@ -30,7 +35,23 @@ func _ready() -> void:
 		begin_smelt())
 	ui.smelt_pressed.connect(_on_smelt)
 	ui.action.connect(_on_action)
-	show_title()
+	if ctx.is_empty():
+		show_title()
+		return
+	ui.story = true
+	weapon_id = ctx["recipe"]
+	spare_ingots = 1
+	ingot_purity = ctx["purity"]
+	if ctx["bellows"]:
+		bal["furnace"]["rise"] = float(bal["furnace"]["rise"]) * 1.25
+	if ctx["anvil"]:
+		bal["strike"]["good"] = 0.17
+	if ctx["tired"]:
+		for k: String in ["perfect", "perfect_wide"]:
+			bal["strike"][k] = float(bal["strike"][k]) * 0.75
+	_new_session()
+	s.carbon = ctx["carbon"]
+	begin_forge()
 
 
 func show_title() -> void:
@@ -54,7 +75,7 @@ func _clear_view() -> void:
 	ui.warning.text = ""
 	world.burn_sparks.emitting = false
 	world.steam.emitting = false
-	world.hilt.visible = false
+	world.assemble(weapon_id, false)
 	risk_label = null
 	magnet_label = null
 
@@ -353,9 +374,9 @@ var grind_buttons: Array = []
 
 func _steer() -> float:
 	var v: float = 0.0
-	if Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT):
+	if Input.is_action_pressed("move_left"):
 		v -= 1.0
-	if Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT):
+	if Input.is_action_pressed("move_right"):
 		v += 1.0
 	if s.step == ForgeSession.Step.GRIND and grind_buttons.size() == 2 and is_instance_valid(grind_buttons[0]):
 		v += (-1.0 if grind_buttons[0].button_pressed else 0.0) + (1.0 if grind_buttons[1].button_pressed else 0.0)
@@ -371,7 +392,7 @@ func finish_weapon() -> void:
 	ui.set_step(7)
 	ui.set_note("", "")
 	history.append({"name": s.recipe["name"], "grade": s.result["grade"]})
-	world.hilt.visible = true
+	world.assemble(weapon_id, true)
 	world.steel_mat.metallic = 0.4
 	world.steel_mat.roughness = 0.3
 	world.steel_mat.albedo_color = Color("#c9ced6")
@@ -396,6 +417,10 @@ func _on_scrapped(reason: String) -> void:
 # ---- 輸入 ----
 func _on_action(a: String) -> void:
 	match a:
+		"finish_story":
+			done.emit(s if s.step == ForgeSession.Step.DONE else null, normalize_n * 15)
+		"back_to_menu":
+			back_to_menu.emit()
 		"settings":
 			ui.toggle_settings()
 			if s:
@@ -438,31 +463,32 @@ func _unhandled_input(e: InputEvent) -> void:
 		if e.pressed and not ui.settings_panel:
 			_strike()
 		return
-	if not (e is InputEventKey) or not e.pressed or e.echo:
+	if not (e is InputEventKey or e is InputEventJoypadButton) or not e.is_pressed() or e.is_echo():
 		return
-	if e.physical_keycode == KEY_ESCAPE:
+	if e.is_action_pressed("menu") and not (e is InputEventKey and e.physical_keycode == KEY_I):
 		_on_action("settings")
 		return
 	if ui.settings_panel or s == null or busy:
 		return
-	match e.physical_keycode:
-		KEY_SPACE:
-			if s.step == ForgeSession.Step.FORGE:
-				_strike()
-			elif s.step == ForgeSession.Step.NORMALIZE:
-				_normalize_once()
-		KEY_E:
-			match s.step:
-				ForgeSession.Step.FORGE: _toggle()
-				ForgeSession.Step.NORMALIZE: begin_quench()
-				ForgeSession.Step.QUENCH: _quench()
-				ForgeSession.Step.TEMPER: _on_action("temper_done")
-		KEY_M: _magnet()
-		KEY_TAB: _on_action("medium")
+	if e.is_action_pressed("forge_main"):
+		if s.step == ForgeSession.Step.FORGE:
+			_strike()
+		elif s.step == ForgeSession.Step.NORMALIZE:
+			_normalize_once()
+	elif e.is_action_pressed("forge_next"):
+		match s.step:
+			ForgeSession.Step.FORGE: _toggle()
+			ForgeSession.Step.NORMALIZE: begin_quench()
+			ForgeSession.Step.QUENCH: _quench()
+			ForgeSession.Step.TEMPER: _on_action("temper_done")
+	elif e.is_action_pressed("forge_magnet"):
+		_magnet()
+	elif e.is_action_pressed("forge_switch"):
+		_on_action("medium")
 
 
 func _primary_held() -> bool:
-	return Input.is_physical_key_pressed(KEY_SPACE) or (mouse_held and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)) or ui.hold_pressed()
+	return Input.is_action_pressed("forge_main") or (mouse_held and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)) or ui.hold_pressed()
 
 
 # ---- 每幀 ----
@@ -490,6 +516,7 @@ func _process(dt: float) -> void:
 
 
 func _present() -> void:
+	ui.show_temp = -1.0 if not ctx.get("thermo", false) or s.step == ForgeSession.Step.GRIND else (s.temper_now if s.step == ForgeSession.Step.TEMPER else s.temp)
 	match s.step:
 		ForgeSession.Step.FORGE, ForgeSession.Step.NORMALIZE, ForgeSession.Step.QUENCH:
 			world.paint_heat(s.temp)

@@ -1,4 +1,4 @@
-# 王都鍛造師 M0：鍛造原型
+# 王都鍛造師：完整版初版
 
 用 Godot **4.7.2 stable** 製作，請勿升級版本。
 
@@ -8,26 +8,42 @@
 3. 按 F5 執行。
 
 ## 操作
-| 動作 | 按鍵 |
+| 動作 | 鍵盤滑鼠 | 手把 |
+|---|---|---|
+| 移動／奔跑 | WASD／Shift | 左搖桿／按下左搖桿 |
+| 輕攻擊／重攻擊 | 滑鼠左鍵或 J／右鍵或 K | RB／Y |
+| 翻滾 | 空白鍵 | B |
+| 喝藥／鎖定 | Q／Tab | X／按下右搖桿 |
+| 互動、繼續對話 | E | A |
+| 選單 | Esc 或 I | Start |
+| 鍛造：主要動作／下一步 | 空白鍵／E | A／X |
+| 鍛造：磁鐵／切換水油 | M／Tab | Y／LB |
+| 鍛造：研磨 | A、D | 左搖桿 |
+
+按鍵可以在「設定 → 更改按鍵」調整。
+
+## 想改內容
+| 想改什麼 | 檔案 |
 |---|---|
-| 鼓風、加熱（按住）／落鎚、正火 | 空白鍵，或滑鼠左鍵點畫面 |
-| 夾出、送回、下一步 | E |
-| 磁鐵測試／切換水、油 | M／Tab |
-| 研磨修正角度 | A、D 或左右方向鍵 |
-| 設定 | Esc |
+| 鍛造手感、時間、疲勞、價格、玩家動作影格 | `data/balance.json` |
+| 武器目標、攻擊力 | `data/weapons.json` |
+| 敵人與王的血量、招式 | `data/enemies.json` |
+| 常客訂單、對話、請託 | `data/customers.json` |
+| 主線台詞 | `story/build_story.py`，改完執行 `python3 story/build_story.py` |
+| 地圖大小、敵人與礦點位置 | `data/stages.json` |
 
-## 想調手感
-改 `data/balance.json`（節奏、判定、爐溫、研磨難度）與 `data/weapons.json`（武器目標與售價）。
-鍛造公式在 `forge/forge_math.gd`，修改後要同步更新測試。
-
-## 檔案
-- `forge/forge_math.gd`：規格第 4 節公式；`forge_session.gd`：流程規則，不碰畫面
-- `forge/forge_report.gd`：失敗原因診斷；`forge_world.gd`：3D 佈景；`forge_scene.gd`：主流程與輸入
-- `ui/`：介面；`core/`：音效與設定
+## 程式結構
+- `core/game.gd`：全部遊戲狀態與規則（時間、經濟、訂單、存檔），不碰畫面
+- `core/main.gd`：流程、互動、選單；`core/controls.gd`：按鍵；`core/audio.gd`：聲音
+- `story/story.gd`：劇情觸發、目標文字、人物出現位置
+- `world/`：地點、人物模型、佈景；`combat/`：玩家、敵人、同伴
+- `forge/`：鍛造；`ui/`：介面
 
 ## 測試
 ```
 godot --headless --path . --import
-godot --headless --path . -s tests/test_forge.gd
-godot --path . --fixed-fps 60 res://tests/play_through.tscn -- <截圖資料夾>
+godot --headless --path . -s tests/test_forge.gd                              # 鍛造公式與流程
+godot --headless --path . res://tests/test_game.tscn                          # 經濟、訂單、死亡、存檔、資料
+SEED=3 SKILL=0.8 godot --headless --fixed-fps 60 --path . res://tests/full_run.tscn   # 自動玩家通關
 ```
+`SKILL` 是自動玩家的閃避成功率。需要截圖時改用有螢幕的環境，並在最後加上 `-- <資料夾>`。
