@@ -1,0 +1,11 @@
+{
+  "smelt":   {"ore": 4, "ore_purity": 0.9, "charcoal_min": 2, "charcoal_max": 8},
+  "furnace": {"min": 700.0, "max": 1350.0, "start": 950.0, "rise": 160.0, "fall": 70.0, "quench_start": 700.0, "steel_start_quench": 500.0},
+  "strike":  {"beat": 0.9, "perfect": 0.06, "good": 0.14, "perfect_wide": 0.10, "good_wide": 0.22,
+              "score_perfect": 1.0, "score_good": 0.7, "score_miss": 0.3, "min_temp": 600.0,
+              "purity_temp": 1000.0, "purity_gain": 0.01, "purity_gain_max": 0.10},
+  "damage":  {"burn_per_sec": 8.0, "crack": 50.0},
+  "magnet":  {"curie": 770.0},
+  "temper":  {"accel": 40.0, "decel": 90.0, "max_rate": 42.0, "max_temp": 600.0},
+  "grind":   {"seconds": 10.0, "target": 20.0, "band": 3.5, "band_wide": 5.5, "drift": 34.0, "control": 95.0, "damping": 3.0}
+}

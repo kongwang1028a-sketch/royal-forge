@@ -1,0 +1,9 @@
+{
+  "dagger":  {"name": "匕首",   "hrc_min": 57, "hrc_max": 61, "min_tough": 38, "price": 80,  "in_m0": true,
+              "wish": "短、快、要一直保持鋒利", "carbon_hint": "0.75–0.95%", "temper_hint": "淡黃到深黃", "temper_colors": ["淡黃", "深黃"]},
+  "sword":   {"name": "長劍",   "hrc_min": 53, "hrc_max": 58, "min_tough": 44, "price": 140, "in_m0": true,
+              "wish": "夠硬能砍，夠韌才不會斷", "carbon_hint": "0.60–0.80%", "temper_hint": "褐到帶紫", "temper_colors": ["褐", "帶紫"]},
+  "spear":   {"name": "長槍",   "hrc_min": 51, "hrc_max": 56, "min_tough": 47, "price": 110, "in_m0": false},
+  "axe":     {"name": "斧頭",   "hrc_min": 49, "hrc_max": 55, "min_tough": 50, "price": 120, "in_m0": false},
+  "pickaxe": {"name": "十字鎬", "hrc_min": 49, "hrc_max": 55, "min_tough": 50, "price": 90,  "in_m0": false}
+}
