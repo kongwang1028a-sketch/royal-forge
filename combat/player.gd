@@ -23,6 +23,7 @@ var mercy: float = 0.0     # 受擊後短暫無敵，避免被連續打到動不
 var drank: bool = false
 var step_t: float = 0.0
 var running: bool = false
+var whoosh: bool = false
 var lit: bool = false
 var tired_t: float = 0.0
 var winded: bool = false    # 跑到只剩翻滾的體力：先改用走的，回到四成再跑
@@ -175,7 +176,8 @@ func _act(move: Vector3) -> bool:
 				snap_face(move)
 			_go("attack")
 			h.swing = combo
-			Audio.play("swing", -5.0, (0.75 if heavy else 1.0) * randf_range(0.95, 1.05))
+			h.heavy = heavy and recipe != "spear"
+			whoosh = false
 		"roll":
 			if not use(float(cfg["roll_cost"])):
 				return false
@@ -183,6 +185,7 @@ func _act(move: Vector3) -> bool:
 			snap_face(roll_dir)
 			_go("roll")
 			Audio.play("roll", -8.0)
+			stage.puff(position, 0.5, 6)
 		"potion":
 			if int(Game.st["potions"]) <= 0:
 				buffer = ""
@@ -203,16 +206,21 @@ func _attack(dt: float, move: Vector3) -> void:
 	if time < a:
 		h.mode = "windup"
 	else:
+		if not whoosh:      # 風聲跟著揮出的瞬間，而不是按下的瞬間
+			whoosh = true
+			Audio.play("swing", -3.0, (0.68 if heavy else 0.92) * randf_range(0.95, 1.05))
 		h.mode = "stab" if recipe == "spear" else "swing"
 		h.progress = clampf((time - a) / (b - a + 0.06), 0.0, 1.0)
 		if time < b:
 			shift(forward() * (3.2 if heavy else 2.2) * dt)
-		if not hit_done:
+		if not hit_done and time >= a + (b - a) * 0.5:      # 刀身掃到面前才算命中，停頓才會停在砍中的瞬間
 			hit_done = true
 			var reach: float = float(w["reach"]) * (1.15 if heavy else 1.0)
 			arc_mesh.mesh = Kit.fan(reach, float(w["arc"]), 0.55)
-			(arc_mesh.material_override as StandardMaterial3D).albedo_color.a = 0.6
+			(arc_mesh.material_override as StandardMaterial3D).albedo_color.a = 0.3      # 只淡淡提示範圍，主角是刀光
 			stage.player_hit(reach, float(w["arc"]), float(cfg["heavy_mult"]) if heavy else 1.0, heavy)
+			if h.heavy:
+				stage.slam(position + forward() * reach * 0.8, 0.75, -9.0)
 	if time > b + (c - b) * 0.5 and buffer == "roll":
 		_act(move)
 	elif time > c - 4 * F and buffer == "light" and not heavy and combo < 2:
@@ -250,7 +258,10 @@ func take(dmg: float, from: Vector3) -> bool:
 	hp = maxf(0.0, hp - dmg)
 	flash = 1.0
 	stage.number(position, str(roundi(dmg)), Color("#ff7a66"))
-	stage.shake = 0.22
+	stage.shake = 0.26
+	stage.hitstop = 0.075
+	stage.kick = (position - from).normalized() * 0.35
+	Settings.buzz(55)
 	Audio.play("hurt", -2.0, randf_range(0.95, 1.05))
 	push = (position - from).normalized() * 5.0
 	push.y = 0.0

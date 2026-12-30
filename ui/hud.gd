@@ -125,6 +125,7 @@ func _ready() -> void:
 	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(fade)
 	Game.message.connect(note)
+	Game.feat.connect(show_feat)
 	relayout()
 	Settings.changed.connect(relayout)
 
@@ -162,6 +163,53 @@ func show_place(n: String) -> void:
 	tw.tween_property(place, "modulate:a", 1.0, 0.5)
 	tw.tween_interval(1.3)
 	tw.tween_property(place, "modulate:a", 0.0, 0.8)
+
+
+## 魂系的大字：中央一條暗帶，字慢慢放大後淡出
+func show_feat(text: String, kind: String) -> void:
+	var c: Color = {"boss": Color("#e8dcc4"), "win": Color("#f2cf7a"), "lose": Color("#b3261e")}[kind]
+	var box: Control = Control.new()
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.modulate.a = 0.0
+	root.add_child(box)
+	var g: Gradient = Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.3, 0.7, 1.0])
+	g.colors = PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, 0.72), Color(0, 0, 0, 0.72), Color(0, 0, 0, 0)])
+	var t: GradientTexture2D = GradientTexture2D.new()
+	t.gradient = g
+	t.fill_to = Vector2(0, 1)
+	t.width = 4
+	t.height = 128
+	var band: TextureRect = TextureRect.new()
+	band.texture = t
+	band.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	band.set_anchors_preset(Control.PRESET_HCENTER_WIDE)
+	band.anchor_top = 0.36 if kind != "boss" else 0.68
+	band.anchor_bottom = band.anchor_top + 0.24
+	band.offset_top = 0
+	band.offset_bottom = 0
+	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(band)
+	var l: Label = Label.new()
+	l.text = " ".join(text.split("")) if kind != "boss" else text
+	l.add_theme_font_override("font", UiKit.serif())
+	l.add_theme_font_size_override("font_size", 84 if kind != "boss" else 58)
+	l.add_theme_color_override("font_color", c)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.set_anchors_preset(Control.PRESET_FULL_RECT)
+	band.add_child(l)
+	var stay: float = {"boss": 1.0, "win": 1.5, "lose": 1.1}[kind]
+	var tw: Tween = box.create_tween()
+	tw.tween_interval(0.35 if kind != "boss" else 0.0)
+	tw.tween_property(box, "modulate:a", 1.0, 0.45)
+	tw.tween_interval(stay)
+	tw.tween_property(box, "modulate:a", 0.0, 0.6)
+	tw.tween_callback(box.queue_free)
+	var tz: Tween = box.create_tween()
+	tz.tween_callback(func() -> void: l.pivot_offset = l.size / 2.0).set_delay(0.03)
+	tz.tween_property(l, "scale", Vector2(1.12, 1.12), 2.6).from(Vector2.ONE)
 
 
 func fade_to(a: float, time: float = 0.35) -> void:

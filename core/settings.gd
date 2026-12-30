@@ -4,7 +4,7 @@ extends Node
 signal changed
 const PATH: String = "user://settings.cfg"
 ## quality：auto（手機用低畫質，電腦用高畫質）、high、low
-var values: Dictionary = {"quality": "auto", "color_label": false, "wide_timing": false, "shake": true, "near": true, "volume": 0.8, "music": 0.6, "half_damage": false, "text_scale": 1.0, "keys": {}}
+var values: Dictionary = {"quality": "auto", "color_label": false, "wide_timing": false, "shake": true, "near": true, "vibrate": true, "haze": true, "volume": 0.8, "music": 0.6, "half_damage": false, "text_scale": 1.0, "keys": {}}
 var mobile: bool = false      # 手機或平板
 var touch: bool = false       # 正在用觸控操作：顯示虛擬按鍵，介面放大
 var low: bool = false         # 目前是否為低畫質
@@ -39,6 +39,16 @@ func _input(e: InputEvent) -> void:
 		_set_touch(true)
 	elif touch and (e is InputEventKey or e is InputEventJoypadButton) and e.is_pressed():
 		_set_touch(false)
+
+
+## 手機震動；瀏覽器不支援時沒有作用
+func buzz(ms: int) -> void:
+	if not touch or not values["vibrate"]:
+		return
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("try{navigator.vibrate&&navigator.vibrate(%d)}catch(e){}" % ms, true)
+	else:
+		Input.vibrate_handheld(ms)
 
 
 func _set_touch(on: bool) -> void:

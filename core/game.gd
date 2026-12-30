@@ -9,6 +9,7 @@ signal weapon_forged(weapon: Dictionary)
 signal order_completed(customer: String, weapon: Dictionary, result: Dictionary)
 signal affinity_changed(id: String, value: int)
 signal flag_set(flag: String)
+signal feat(text: String, kind: String)      # 畫面中央的大字：boss、win、lose
 signal message(text: String)
 
 const SAVE_DIR: String = "user://saves"

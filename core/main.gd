@@ -926,9 +926,9 @@ func _on_bankrupt() -> void:
 func _on_boss_down(id: String) -> void:
 	busy = true
 	Audio.music("")
-	hud.show_place("打倒了%s" % Game.enemies[id]["name"])
 	await get_tree().create_timer(2.4).timeout
 	busy = false
+	Game.message.emit("打倒了%s" % Game.enemies[id]["name"])
 	Game.message.emit("生命上限提升到 %d" % int(Game.st["max_hp"]))
 	await check_story()
 
@@ -996,7 +996,7 @@ func settings_menu() -> void:
 	rows.append({"text": "畫質", "right": ("低" if Settings.low else "高") + ("（自動）" if v["quality"] == "auto" else ""), "desc": "高：陰影、描邊、光暈、柔邊。\n低：關掉這些效果並降低 3D 解析度，手機和舊電腦比較順，也比較省電。\n\n隨時可以切換。", "cb": func() -> void:
 		Settings.put("quality", "high" if Settings.low else "low")
 		settings_menu()})
-	for a: Array in [["half_damage", "受到的傷害減半"], ["wide_timing", "放寬敲打與研磨判定"], ["color_label", "用文字標示鋼的顏色"], ["near", "鏡頭拉近"], ["shake", "畫面震動"]]:
+	for a: Array in [["half_damage", "受到的傷害減半"], ["wide_timing", "放寬敲打與研磨判定"], ["color_label", "用文字標示鋼的顏色"], ["haze", "霧氣與光束"], ["near", "鏡頭拉近"], ["shake", "畫面震動"], ["vibrate", "手機震動"]]:
 		rows.append({"text": a[1], "right": "開" if v[a[0]] else "關", "cb": func() -> void:
 			Settings.put(a[0], not v[a[0]])
 			settings_menu()})

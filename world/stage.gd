@@ -32,6 +32,12 @@ var dodge_msg: float = 0.0
 var rule_t: float = 0.0
 var lock_ring: MeshInstance3D
 var trees: Array[Node3D] = []
+var mood: Mood
+var kick: Vector3 = Vector3.ZERO      # 命中時鏡頭順著力道頓一下
+var punch: float = 0.0                # 鏡頭瞬間拉近
+var chips: CPUParticles3D
+var dust: Array[CPUParticles3D] = []
+var reveal: float = 0.0               # 頭目現身時鏡頭移向牠
 
 
 static func create(id_: String, spawn: String) -> Stage:
@@ -61,7 +67,11 @@ static func create(id_: String, spawn: String) -> Stage:
 		s.add_child(s.companion)
 	s._spawn_enemies()
 	s._spawn_people()
+	s.mood = Mood.create(s)
+	s.add_child(s.mood)
+	s.mood.apply_quality()
 	s._cam(1.0)
+	s.mood.refresh(1.0)
 	return s
 
 
@@ -92,17 +102,58 @@ func _build() -> void:
 	add_child(cam)
 	cam.current = true
 	sparks = CPUParticles3D.new()
-	sparks.mesh = Kit.box(0.07, 0.07, 0.07)
+	sparks.mesh = Kit.box(0.028, 0.26, 0.028)
+	sparks.particle_flag_align_y = true
+	sparks.gravity = Vector3(0, -7, 0)
+	sparks.damping_min = 6.0
+	sparks.damping_max = 10.0
 	sparks.material_override = Kit.mat(Color("#ffd98a"), 1, 0, 1.5)
 	sparks.amount = 16
 	sparks.lifetime = 0.35
 	sparks.one_shot = true
 	sparks.explosiveness = 1.0
 	sparks.emitting = false
-	sparks.spread = 180.0
-	sparks.initial_velocity_min = 3.0
-	sparks.initial_velocity_max = 6.0
+	sparks.spread = 55.0
+	sparks.initial_velocity_min = 4.0
+	sparks.initial_velocity_max = 10.0
+	sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(sparks)
+	chips = CPUParticles3D.new()      # 碎片：黏液、毛、石屑、鐵片
+	chips.mesh = Kit.box(0.09, 0.07, 0.08)
+	chips.amount = 12
+	chips.lifetime = 0.7
+	chips.one_shot = true
+	chips.explosiveness = 1.0
+	chips.emitting = false
+	chips.spread = 50.0
+	chips.gravity = Vector3(0, -14, 0)
+	chips.initial_velocity_min = 2.5
+	chips.initial_velocity_max = 6.0
+	chips.angular_velocity_max = 500.0
+	chips.scale_amount_min = 0.4
+	chips.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(chips)
+	for i: int in 3:
+		var q: CPUParticles3D = CPUParticles3D.new()
+		var qm: QuadMesh = QuadMesh.new()
+		qm.size = Vector2(0.9, 0.9)
+		q.mesh = qm
+		q.material_override = _dust_mat()
+		q.lifetime = 0.8
+		q.one_shot = true
+		q.explosiveness = 1.0
+		q.emitting = false
+		q.direction = Vector3.UP
+		q.spread = 88.0
+		q.gravity = Vector3(0, 0.5, 0)
+		q.damping_min = 4.0
+		q.damping_max = 6.0
+		var g: Gradient = Gradient.new()
+		g.colors = PackedColorArray([Color(1, 1, 1, 0.5), Color(1, 1, 1, 0.0)])
+		q.color_ramp = g
+		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(q)
+		dust.append(q)
 	lock_ring = Kit.add(self, Kit.fan(1.0, 360, 0.86), Kit.mat(Color(1, 0.8, 0.4, 0.8)), Vector3.ZERO, Vector3.ZERO, false)
 	lock_ring.visible = false
 	var ground: Color = Color(data["ground"])
@@ -139,6 +190,8 @@ func _build() -> void:
 func apply_quality() -> void:
 	sun.shadow_enabled = not Settings.low
 	env.glow_enabled = not Settings.low
+	if mood:
+		mood.apply_quality()
 	var we: CPUParticles3D = get_node_or_null("Weather")
 	if we:
 		we.amount = 36 if Settings.low else 90
@@ -504,6 +557,92 @@ func resolve(p: Vector3, r: float) -> Vector3:
 
 
 # ---- 戰鬥回呼 ----
+static var _dust_m: StandardMaterial3D
+
+static func _dust_mat() -> StandardMaterial3D:
+	if _dust_m == null:
+		var g: Gradient = Gradient.new()
+		g.colors = PackedColorArray([Color(1, 1, 1, 0.9), Color(1, 1, 1, 0.0)])
+		var t: GradientTexture2D = GradientTexture2D.new()
+		t.gradient = g
+		t.width = 48
+		t.height = 48
+		t.fill = GradientTexture2D.FILL_RADIAL
+		t.fill_from = Vector2(0.5, 0.5)
+		t.fill_to = Vector2(0.96, 0.5)
+		_dust_m = StandardMaterial3D.new()
+		_dust_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_dust_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_dust_m.vertex_color_use_as_albedo = true
+		_dust_m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		_dust_m.albedo_texture = t
+	return _dust_m
+
+
+## 揚起一圈塵土
+func puff(pos: Vector3, size: float, n: int = 8) -> void:
+	if safe:
+		return
+	var q: CPUParticles3D = dust.pop_front()
+	dust.append(q)
+	q.amount = maxi(3, n / 2 if Settings.low else n)
+	q.position = pos + Vector3(0, 0.15, 0)
+	q.color = Color(data["ground"]).lightened(0.35) * (0.6 if Game.is_night() or data.get("dark", false) else 1.0)
+	q.color.a = 1.0
+	q.initial_velocity_min = size * 1.6
+	q.initial_velocity_max = size * 4.0
+	q.scale_amount_min = size * 0.5
+	q.scale_amount_max = size * 1.2
+	q.restart()
+
+
+## 重擊砸地：塵土、裂痕、低沉的震動
+func slam(pos: Vector3, size: float, loud: float = -6.0) -> void:
+	puff(pos, size, 12)
+	shake = maxf(shake, 0.06 + 0.07 * size)
+	Audio.play("slam", loud, clampf(1.25 - 0.2 * size, 0.6, 1.2))
+	var s: Sculpt = Sculpt.new()
+	for i: int in 9:
+		var a: float = TAU * i / 9.0 + randf_range(-0.25, 0.25)
+		var d: Vector3 = Vector3(cos(a), 0, sin(a))
+		var w: Vector3 = Vector3(-d.z, 0, d.x) * 0.06
+		var mid: Vector3 = d * 0.5 + w * randf_range(-1.5, 1.5)
+		s.poly([w, mid + w * 0.8, d * randf_range(0.8, 1.15), mid - w * 0.8, -w], Vector3.UP, [Color.WHITE])
+	var mt: StandardMaterial3D = StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mt.albedo_color = Color(0.06, 0.04, 0.05, 0.75)
+	var m: MeshInstance3D = Kit.add(self, s.mesh(), mt, pos + Vector3(0, 0.03, 0), Vector3.ZERO, false)
+	m.scale = Vector3(size, 1, size)
+	var tw: Tween = m.create_tween()
+	tw.tween_interval(0.7)
+	tw.tween_property(mt, "albedo_color:a", 0.0, 0.9)
+	tw.tween_callback(m.queue_free)
+
+
+## 一擊命中的火花與碎片，順著揮擊方向噴出
+func burst(e: Enemy, dir: Vector3, heavy: bool) -> void:
+	var at: Vector3 = e.position + Vector3(0, 0.95 if not e.boss else 1.2, 0) - dir * e.radius * 0.6
+	var hard: bool = e.data["model"] in ["rock", "golem", "knight", "king"]
+	sparks.amount = 26 if hard else (18 if heavy else 11)
+	sparks.direction = (dir * 0.5 + Vector3.UP * 0.7) if not hard else (-dir * 0.7 + Vector3.UP)
+	sparks.position = at
+	sparks.restart()
+	chips.material_override = Kit.mat(Color(e.data["color"]).lightened(0.1))
+	chips.amount = 16 if heavy else 8
+	chips.direction = dir + Vector3.UP * 0.8
+	chips.position = at
+	chips.restart()
+
+
+func boss_wake(e: Enemy) -> void:
+	reveal = 1.5
+	shake = maxf(shake, 0.28)
+	puff(e.position, 1.6, 14)
+	Audio.play("roar", -1.0, 0.85)
+	Game.feat.emit(e.data["name"], "boss")
+
+
 func nearest_enemy(from: Vector3, reach: float, awake: bool = false) -> Enemy:
 	var best: Enemy = null
 	var bd: float = reach
@@ -534,6 +673,7 @@ func may_attack(e: Enemy) -> bool:
 func player_hit(reach: float, arc: float, mult: float, heavy: bool) -> void:
 	var w: Dictionary = Game.equipped()
 	var any: bool = false
+	var killed: bool = false
 	for e: Variant in enemies:
 		if not is_instance_valid(e) or e.dead or not player.in_arc(e.position, e.radius, reach, arc):
 			continue
@@ -557,14 +697,20 @@ func player_hit(reach: float, arc: float, mult: float, heavy: bool) -> void:
 					rule_t = 6.0
 					Game.message.emit(r["text"])
 		e.take(dmg, player.position, heavy)
-		sparks.position = e.position + Vector3(0, 0.9, 0) - player.forward() * e.radius * 0.6
-		sparks.restart()
+		burst(e, player.forward(), heavy)
+		killed = killed or e.dead
 		if not any:
 			Game.wear(wear)
 		any = true
 	if any:
-		hitstop = 0.09 if heavy else 0.045
-		shake = maxf(shake, 0.13 if heavy else 0.05)
+		# 越重停頓越久；最後一擊再多停一下
+		hitstop = (0.13 if heavy else 0.065) + (0.05 if killed else 0.0)
+		shake = maxf(shake, 0.17 if heavy else 0.05)
+		kick = player.forward() * (0.42 if heavy else 0.17)
+		punch = 1.0 if heavy else 0.35
+		Settings.buzz(38 if heavy else 16)
+		if heavy:
+			Audio.play("slam", -9.0, 1.35)
 		Audio.play("hit_heavy" if heavy else "hit_flesh", -2.0, randf_range(0.93, 1.07))
 
 
@@ -615,7 +761,11 @@ func enemy_down(e: Enemy) -> void:
 		for s: Dictionary in shots:
 			(s["n"] as Node3D).queue_free()
 		shots.clear()
-		shake = 0.5
+		shake = 0.6
+		reveal = 0.0
+		punch = 1.6
+		Settings.buzz(180)
+		Game.feat.emit("討伐成功", "win")
 		player.hp = float(Game.st["max_hp"])
 		player.max_hp = float(Game.st["max_hp"])
 		boss_down.emit(e.id)
@@ -628,6 +778,8 @@ func boss_phase(e: Enemy) -> void:
 
 
 func player_down() -> void:
+	Settings.buzz(220)
+	Game.feat.emit("你倒下了", "lose")
 	Audio.play("fail")
 	await get_tree().create_timer(1.6).timeout
 	player_dead.emit(player.position)
@@ -678,7 +830,7 @@ func update(dt: float, move: Vector3, run: bool) -> void:
 func settle(dt: float) -> void:
 	for e: Variant in enemies:
 		if is_instance_valid(e) and e.dead and not e.is_queued_for_deletion():
-			e.update(dt)
+			e.update(dt * 0.45)
 	var mt: StandardMaterial3D = player.arc_mesh.material_override
 	mt.albedo_color.a = move_toward(mt.albedo_color.a, 0.0, dt * 3.5)
 
@@ -694,10 +846,19 @@ func _clear_view() -> void:
 
 
 func present(dt: float) -> void:
+	kick = kick.lerp(Vector3.ZERO, 1.0 - exp(-13.0 * dt))
+	punch = lerpf(punch, 0.0, 1.0 - exp(-9.0 * dt))
+	reveal = maxf(0.0, reveal - dt)
+	for e: Variant in enemies:      # 停頓的瞬間，被打中的身體在原地顫動
+		if is_instance_valid(e) and e.model:
+			var on: bool = hitstop > 0.0 and e.flash > 0.4
+			e.model.position.x = randf_range(-0.06, 0.06) if on else 0.0
+			e.model.position.z = randf_range(-0.06, 0.06) if on else 0.0
 	_clear_view()
 	shake = move_toward(shake, 0.0, dt * 0.7)
 	_cam(1.0 - exp(-6.0 * dt))
 	_light(1.0 - exp(-2.0 * dt))
+	mood.refresh(daylight)
 	for w: String in people:
 		var h: Humanoid = people[w]
 		if focus == Vector3.INF:
@@ -723,9 +884,9 @@ func _cam(k: float) -> void:
 	if data.get("indoor", false):
 		off = Vector3(0, 8.0, 8.6)
 		look = Vector3(player.position.x * 0.45, 0.5, player.position.z * 0.35 - 0.4)
-	elif boss and is_instance_valid(boss) and not boss.dead:
-		look = look.lerp(boss.position, 0.42)
-		off *= 1.25
+	elif boss and is_instance_valid(boss) and (not boss.dead or boss.time < 2.0):
+		look = look.lerp(boss.position + Vector3(0, 1.0 if reveal > 0.0 else 0.0, 0), 0.9 if reveal > 0.0 else 0.42)
+		off *= 0.85 if reveal > 0.0 else 1.25
 	elif Settings.values["near"] and focus == Vector3.INF:
 		off = Vector3(0, 8.4, 8.9)
 	if focus != Vector3.INF:
@@ -742,11 +903,19 @@ func _cam(k: float) -> void:
 	else:
 		cam.h_offset = 0.0
 		cam.v_offset = 0.0
+	if Settings.values["shake"]:
+		cam.h_offset += kick.x
+		cam.v_offset -= kick.z * 0.7
+		cam.fov = 38.0 - punch * 2.4
+	else:
+		cam.fov = 38.0
 
 
 const SKY: Array = [[0, "#1b2140", "#6a7ac0", 0.28, 0.5], [330, "#3a3a5e", "#b09ac0", 0.4, 0.55], [420, "#c8a890", "#ffd9a8", 0.95, 0.75], [600, "#a8c4d8", "#fff2dc", 1.2, 0.85], [960, "#b8c0b8", "#ffe8c0", 1.15, 0.8], [1080, "#c08868", "#ffa868", 0.95, 0.68], [1170, "#4a3a5e", "#a884b8", 0.45, 0.55], [1230, "#1b2140", "#7f90d8", 0.32, 0.5], [1440, "#161b36", "#7f90d8", 0.3, 0.48]]
 
 const LOW_SUN: float = 2.6      # 實測各地點後，讓高低畫質亮度一致
+
+var daylight: float = 1.0
 
 func _light(k: float) -> void:
 	var m: float = float(Game.st["minutes"])
@@ -762,16 +931,24 @@ func _light(k: float) -> void:
 	var sc: Color = Color(a[2]).lerp(Color(b[2]), f)
 	var se: float = lerpf(a[3], b[3], f)
 	var ae: float = lerpf(a[4], b[4], f)
+	daylight = clampf((se - 0.3) / 0.65, 0.0, 1.0)
 	se *= 0.62
 	ae *= 0.66
+	var wild: bool = not safe and not data.get("dark", false)
+	if wild:      # 城外：陽光偏金、陰影偏冷，明暗對比拉大
+		se *= 0.94
+		ae *= 0.76
+		sc = sc.lerp(Color("#ffcf92"), 0.35 * daylight)
 	if data.get("snow", false):
 		se *= 0.72
 		ae *= 0.8
 	var amb: Color = bg.lerp(Color("#c0c4d8"), 0.4)
+	if wild:
+		amb = amb.lerp(Color("#7d8fb8"), 0.55)
 	if data.get("indoor", false):
 		bg = Color("#0d0a0e"); sc = Color("#ffdcb0"); se = 0.42; ae = 0.5; amb = Color("#b8a8a4")
 	elif data.get("dark", false):
-		bg = Color("#0a080c"); sc = Color("#b8a8d8"); se = 0.6; ae = 0.95; amb = Color("#9a8cac")
+		bg = Color("#07060a"); sc = Color("#a8a0dc"); se = 0.5; ae = 0.72; amb = Color("#9a8cac")
 	elif data.has("fog"):
 		bg = bg.lerp(Color(data["fog"]) * se, 0.6)
 		env.fog_light_color = bg
@@ -782,9 +959,9 @@ func _light(k: float) -> void:
 	env.ambient_light_energy = lerpf(env.ambient_light_energy, ae, k)
 	sun.light_color = sun.light_color.lerp(sc, k)
 	sun.light_energy = lerpf(sun.light_energy, se, k)
-	sun.rotation_degrees = Vector3(-52, 38, 0)
+	sun.rotation_degrees = Vector3(-52, 38, 0) if safe else Vector3(-41, 44, 0)      # 城外太陽較低，影子拉長
 	if lantern:
-		lantern.light_energy = lerpf(lantern.light_energy, 1.6 if (Game.is_night() or data.get("dark", false)) and not data.get("indoor", false) else 0.0, k)
+		lantern.light_energy = lerpf(lantern.light_energy, (1.75 + 0.22 * sin(Time.get_ticks_msec() * 0.011) * sin(Time.get_ticks_msec() * 0.0043)) if (Game.is_night() or data.get("dark", false)) and not data.get("indoor", false) else 0.0, k)
 
 
 func near_item() -> Dictionary:

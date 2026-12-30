@@ -26,6 +26,7 @@ var human: Humanoid
 var parts: Dictionary = {}
 var meshes: Array[MeshInstance3D] = []
 var _lit: bool = false
+var _soul: bool = false
 var stuck_t: float = 0.0       # 被障礙擋住時，繞路的剩餘時間
 var stuck_side: float = 1.0
 var round_t: float = 0.0
@@ -146,14 +147,60 @@ func update(dt: float) -> void:
 				human.animate(dt)
 				_flash()
 				return
-			model.scale = model.scale.lerp(Vector3(1.2, 0.02, 1.2) * maxf(model.scale.x, 0.5), dt * 4.0)
-			if time > 1.0:
-				queue_free()
+			_die(dt)
 	_pose(dt)
+
+
+## 倒下、沉入地面，靈魂般的光點飄起
+func _die(dt: float) -> void:
+	_flash()
+	if not _soul:
+		_soul = true
+		bar.visible = false
+		stage.puff(position, radius * 1.6, 8)
+		var s: CPUParticles3D = CPUParticles3D.new()
+		s.mesh = Kit.ball(0.05, 5)
+		s.material_override = Kit.mat(Color("#fff0c0"), 1, 0, 1.6)
+		s.amount = 40 if boss else 14
+		s.lifetime = 1.4
+		s.one_shot = true
+		s.explosiveness = 0.55
+		s.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		s.emission_sphere_radius = radius
+		s.direction = Vector3.UP
+		s.spread = 25.0
+		s.gravity = Vector3(0, 1.4, 0)
+		s.initial_velocity_min = 0.6
+		s.initial_velocity_max = 2.2
+		s.position = position + Vector3(0, 0.6, 0)
+		var cv: Curve = Curve.new()
+		cv.add_point(Vector2(0, 1))
+		cv.add_point(Vector2(1, 0))
+		s.scale_amount_curve = cv
+		stage.add_child(s)
+		s.emitting = true
+		stage.get_tree().create_timer(3.0).timeout.connect(func() -> void:
+			if is_instance_valid(s):
+				s.queue_free())
+	if human:
+		human.mode = "dead"
+		human.progress = minf(1.0, time * 1.1)
+		human.animate(dt)
+	elif data["model"] == "slime":
+		model.scale = model.scale.lerp(Vector3(1.5, 0.05, 1.5), 1.0 - exp(-9.0 * dt))
+	else:
+		var side: float = 1.45 if data["model"] == "wolf" else 0.35
+		model.rotation.z = lerpf(model.rotation.z, side, 1.0 - exp(-7.0 * dt))
+	if time > 0.75:
+		model.position.y -= dt * (1.6 if boss else 0.9)
+	if time > (2.2 if boss else 1.6):
+		queue_free()
 
 
 func wake() -> void:
 	if state == "idle":
+		if boss and not alert:
+			stage.boss_wake(self)
 		alert = true
 		bar.visible = not boss
 		_go("chase")
@@ -287,7 +334,9 @@ func _wind(dt: float, target: Node3D) -> void:
 		clear_warn()
 		_go("active")
 		stage.shake = maxf(stage.shake, 0.12 if boss else 0.0)
-		if boss or data["model"] == "rock":
+		if atk["shape"] in ["circle", "cone"] and (boss or data["model"] == "rock"):      # 砸下去的力道
+			stage.slam(position + (forward() * (radius + float(atk["size"]) * 0.45) if atk["shape"] == "cone" else Vector3.ZERO), clampf(float(atk["size"]) * 0.45, 0.8, 2.2), -4.0)
+		elif boss:
 			Audio.play("slam", -5.0)
 		if atk["shape"] == "shot":
 			var n: int = int(atk["count"])
@@ -357,7 +406,7 @@ func take(dmg: float, _from: Vector3, heavy: bool = false, quiet: bool = false) 
 	if poise >= float(data["poise"]) * (2.0 if boss else 1.0) and state != "stagger":
 		interrupt()
 	elif not boss:
-		push = (position - _from).normalized() * (4.0 if heavy else 2.0)
+		push = (position - _from).normalized() * (5.5 if heavy else 2.6)
 		push.y = 0.0
 	if data.has("flee") and hp < max_hp * float(data["flee"]) and state == "chase":
 		_go("flee")
@@ -392,6 +441,8 @@ func _pose(dt: float) -> void:
 	model.position.y = lerpf(model.position.y, up, k)
 	if human:
 		human.swing = 0
+		human.heavy = float(atk.get("wind", 0)) >= 42.0
+		human.glint = Color("#ff9a6a") if boss else Color("#ffc8a8")
 		match state:
 			"wind": human.mode = "windup"
 			"active":

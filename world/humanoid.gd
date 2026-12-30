@@ -22,6 +22,9 @@ var t: float = 0.0
 var mode: String = "idle"
 var progress: float = 0.0     # 0 到 1，給攻擊、翻滾等一次性動作
 var swing: int = 0
+var heavy: bool = false       # 雙手高舉、砸到底
+var glint: Color = Color("#dfeaff")
+var trail: BladeTrail
 var parts: Array[MeshInstance3D] = []
 var rigs: Array[ClothRig] = []      # 會飄動的布料與頭髮
 var owed: float = 0.0
@@ -1169,6 +1172,7 @@ func hold(recipe: String) -> void:
 		held = null
 	if recipe != "":
 		held = Kit.weapon(recipe)
+		held.set_meta("len", {"dagger": 0.62, "sword": 0.95, "spear": 1.6, "axe": 0.95, "pickaxe": 0.95, "hammer": 1.1}.get(recipe, 1.0))
 		hand.add_child(held)
 
 
@@ -1232,6 +1236,20 @@ func animate(dt: float, speed: float = 1.0) -> void:
 			ll = 0.2
 			lr = -0.3
 			kr = 0.35
+			if heavy:      # 雙手舉過頭，身體後仰蓄力
+				ar = -3.05
+				al = -2.85
+				er = -0.75
+				el = -0.95
+				az = -0.12
+				twist = 0.12
+				lean = -0.26
+				nod = -0.2
+				lr = 0.42
+				ll = -0.34
+				kl = 0.3
+				body.position.y = -0.02
+				k = 1.0 - exp(-9.0 * dt)
 		"swing":
 			var e: float = 1.0 - pow(1.0 - progress, 3.0)
 			ar = lerpf(-2.7, -0.75, e)
@@ -1245,6 +1263,20 @@ func animate(dt: float, speed: float = 1.0) -> void:
 			kl = 0.5
 			lr = 0.45
 			kr = 0.2
+			if heavy:      # 全身壓下去
+				ar = lerpf(-3.05, -0.55, e)
+				al = lerpf(-2.85, -0.62, e)
+				er = lerpf(-0.75, -0.05, e)
+				el = lerpf(-0.95, -0.3, e)
+				az = -0.1
+				twist = lerpf(0.12, -0.18, e)
+				lean = lerpf(-0.26, 0.62, e)
+				nod = -0.25 * e
+				ll = -0.95
+				kl = 0.85
+				lr = 0.62
+				kr = 0.35
+				body.position.y = -0.1 * e
 			k = 1.0 - exp(-45.0 * dt)
 		"stab":
 			ar = lerpf(-1.0, -1.5, progress)
@@ -1298,7 +1330,7 @@ func animate(dt: float, speed: float = 1.0) -> void:
 		ll = 0.0
 		lr = 0.0
 		bob = 0.1 + 0.05 * sin(t * 3.0)
-	if not mode in ["roll", "dead", "kneel"]:
+	if not mode in ["roll", "dead", "kneel"] and not (heavy and mode in ["windup", "swing"]):
 		body.position.y = bob
 	arm_l.rotation.x = lerp_angle(arm_l.rotation.x, al, k)
 	arm_r.rotation.x = lerpf(arm_r.rotation.x, ar, k)
@@ -1324,6 +1356,7 @@ func animate(dt: float, speed: float = 1.0) -> void:
 	_tilt = lerpf(_tilt, -spin * 0.022, 1.0 - exp(-8.0 * dt))
 	body.rotation.z = _tilt
 	_simulate(dt)
+	_trail(dt)
 	if eyes:
 		_blink -= dt
 		if _blink < -0.12:
@@ -1331,6 +1364,21 @@ func animate(dt: float, speed: float = 1.0) -> void:
 		var shut: bool = _blink < 0.0 or mode in ["hurt", "dead", "drink"]
 		eyes.visible = not shut
 		lids.visible = shut
+
+## 揮擊時的刀光
+func _trail(dt: float) -> void:
+	var on: bool = held != null and mode in ["swing", "stab"] and progress < 0.98 and is_inside_tree()
+	if trail == null:
+		if not on:
+			return
+		trail = BladeTrail.new()
+		add_child(trail)
+	if on or not trail.pts.is_empty():
+		var x: Transform3D = held.global_transform if held else global_transform
+		var l: float = float(held.get_meta("len", 1.0)) if held else 1.0
+		trail.tint = glint
+		trail.step(dt, on, x * Vector3(0, 0, l * 0.42), x * Vector3(0, 0, l))
+
 
 ## 布料與頭髮。離鏡頭太遠就停，低畫質時配角隔幀計算
 func _simulate(dt: float) -> void:
