@@ -24,6 +24,8 @@ var drank: bool = false
 var step_t: float = 0.0
 var running: bool = false
 var lit: bool = false
+var tired_t: float = 0.0
+var winded: bool = false    # 跑到只剩翻滾的體力：先改用走的，回到四成再跑
 
 
 func _init() -> void:
@@ -60,6 +62,9 @@ func invulnerable() -> bool:
 
 func use(cost: float) -> bool:
 	if stamina <= 0.0:
+		if tired_t <= 0.0 and stage:      # 沒反應時要讓人知道為什麼
+			tired_t = 0.8
+			stage.number(position, "體力不足", Color("#b8e08a"))
 		return false
 	stamina = maxf(-float(cfg["overdraw"]), stamina - cost)
 	regen_wait = float(cfg["regen_delay"])
@@ -74,6 +79,7 @@ func press(a: String) -> void:
 func update(dt: float, move: Vector3, want_run: bool) -> void:
 	time += dt
 	mercy -= dt
+	tired_t -= dt
 	flash = maxf(0.0, flash - dt * 4.0)
 	if (flash > 0.55) != lit:
 		lit = flash > 0.55
@@ -132,7 +138,12 @@ func _step(move: Vector3, speed: float, dt: float) -> void:
 
 
 func _free(dt: float, move: Vector3, want_run: bool) -> void:
-	running = want_run and stamina > 0.0 and move.length() > 0.3
+	# 奔跑永遠留下一次翻滾的體力，跑步途中隨時閃得開
+	if stamina <= float(cfg["roll_cost"]) + 2.0:
+		winded = true
+	elif stamina >= Game.max_stamina() * 0.4 or not want_run:
+		winded = false
+	running = want_run and (stage.safe or not winded) and move.length() > 0.3
 	if running and not stage.safe:
 		stamina -= float(cfg["run_cost"]) * dt
 		regen_wait = 0.3

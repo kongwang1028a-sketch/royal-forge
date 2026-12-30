@@ -40,6 +40,18 @@ func _ready() -> void:
 		cam.fov = 26
 		cam.position = Vector3(0, 3.4, 8.0)
 		cam.look_at(Vector3(0, 0.7, 0))
+	elif a[0] == "close":      # 近照：-- close out.png 動作 人物...
+		var ids: PackedStringArray = a.slice(3)
+		for i: int in ids.size():
+			var h: Humanoid = Humanoid.create(Story.PEOPLE[ids[i]])
+			h.position = Vector3((i - (ids.size() - 1) / 2.0) * 1.15, 0, 0)
+			h.rotation_degrees.y = 160.0 if i % 2 == 1 else 25.0
+			h.mode = a[2]
+			add_child(h)
+			hs.append(h)
+		cam.fov = 22
+		cam.position = Vector3(0, 1.7, 5.2)
+		cam.look_at(Vector3(0, 0.68, 0))
 	elif a[0] == "people":
 		var n: int = 0
 		for id: String in Story.PEOPLE:
