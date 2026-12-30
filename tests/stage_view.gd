@@ -14,6 +14,9 @@ func _ready() -> void:
 		s.player.position = s.resolve(Vector3(float(q[1]), 0, float(q[2])), 0.4)
 		s._cam(1.0)
 		var ms: int = Time.get_ticks_msec() - t0
+		if OS.has_environment("FOCUS"):      # 對話鏡頭與景深
+			s.focus = s.player.position + Vector3(0.4, 0, 0)
+			for i: int in 12: s.present(0.2)
 		s.present(0.01)
 		RenderingServer.render_loop_enabled = true
 		for i: int in 4: await get_tree().process_frame

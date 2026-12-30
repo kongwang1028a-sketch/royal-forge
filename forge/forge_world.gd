@@ -19,6 +19,10 @@ var steel: Node3D
 var steel_mesh: MeshInstance3D
 var steel_mat: StandardMaterial3D
 var steel_light: OmniLight3D
+var pbr: bool = Plus.on("pbr")      # 1.2 版的物理材質
+var steel_pbr: ShaderMaterial
+var finish: float = 0.0             # 0 黑皮、1 磨亮
+var dof: Dof
 var hilt: Node3D
 var pole: Node3D
 var hammer: Node3D
@@ -50,6 +54,9 @@ func _ready() -> void:
 	_build_grinder()
 	_build_props()
 	Kit.merge(self, [bellows_top, hammer, wheel])      # 兩百多塊磚石併成一個網格
+	if pbr:
+		for n: Node3D in [bellows_top, hammer, wheel]:
+			Kit.merge(n, [])
 	_build_steel()
 	_build_particles()
 	cam = Camera3D.new()
@@ -57,6 +64,8 @@ func _ready() -> void:
 	add_child(cam)
 	cam.current = true
 	_place_camera(1.0)
+	dof = Dof.new()
+	add_child(dof)
 	apply_quality()
 	Settings.changed.connect(apply_quality)
 
@@ -65,16 +74,29 @@ func apply_quality() -> void:
 	env.glow_enabled = not Settings.low
 	moon.shadow_enabled = not Settings.low
 	fire_light.shadow_enabled = not Settings.low
+	if pbr:
+		env.ambient_light_energy = 1.55 if Settings.low else 1.15      # 低畫質沒有陰影與光暈，補亮
+		for m: ShaderMaterial in [Kit.pbr_mat("room"), steel_pbr]:
+			m.set_shader_parameter("fine", 0.0 if Settings.low else 1.0)
 
 
-func _mat(c: Color, rough: float = 0.85, metal: float = 0.0) -> StandardMaterial3D:
+## kind：物理材質種類（見 pbr.gdshader），金屬自動算鐵
+func _mat(c: Color, rough: float = 0.85, metal: float = 0.0, kind: int = -1) -> StandardMaterial3D:
 	var m: StandardMaterial3D = StandardMaterial3D.new()
 	m.albedo_color = c
 	m.roughness = rough
 	m.metallic = metal
 	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED if metal <= 0.0 else BaseMaterial3D.SPECULAR_SCHLICK_GGX
+	if pbr and (kind >= 0 or metal > 0.0):
+		m.set_meta("pbr", kind if kind >= 0 else 1)
 	return m
+
+
+## 把剛放好的道具標成某種物理材質
+func _tag(kind: int) -> void:
+	if pbr:
+		get_child(-1).set_meta("pbr", kind)
 
 
 func _add(parent: Node3D, mesh: Mesh, m: Material, pos: Vector3, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
@@ -127,16 +149,26 @@ func _build_environment() -> void:
 	lamp2.position = Vector3(6.6, 3.5, 1.9)
 	lamp2.light_energy = 1.1
 	add_child(lamp2)
+	if pbr:      # 物理材質的受光比卡通上色柔和，燈光補強
+		lamp.light_energy = 3.1
+		lamp2.light_energy = 2.6
+		e.ambient_light_energy = 1.15
+		moon.light_energy = 0.55
 
 
 func _build_room() -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 11
+	if pbr:      # 磚縫後面的灰泥
+		var mortar: StandardMaterial3D = _mat(Color("#2a2322"), 0.9, 0.0, 4)
+		_add(self, _box(26, 0.1, 7.4), mortar, Vector3(0, -0.13, 0.7))
+		for m: Array in [[-5.8, 13.6, 2.4, 4.8], [7.6, 9.9, 2.4, 4.8], [1.8, 2.0, 1.05, 2.1]]:
+			_add(self, _box(m[1], m[3], 0.1), mortar, Vector3(m[0], m[2], -2.46))
 	# 石板地
 	for ix: int in 23:
 		for iz: int in 6:
 			var g: float = rng.randf_range(0.17, 0.25)
-			_add(self, _box(1.06, 0.12, 1.06), _mat(Color(g * 1.35, g * 1.22, g * 1.2)), Vector3(-11.8 + ix * 1.1, -0.06 + rng.randf_range(-0.015, 0.015), -1.9 + iz * 1.1))
+			_add(self, _box(1.06, 0.12, 1.06), _mat(Color(g * 1.35, g * 1.22, g * 1.2), 0.85, 0.0, 4), Vector3(-11.8 + ix * 1.1, -0.06 + rng.randf_range(-0.015, 0.015), -1.9 + iz * 1.1))
 	# 石牆
 	for row: int in 8:
 		var x: float = -12.4 + (0.45 if row % 2 == 1 else 0.0)
@@ -145,7 +177,7 @@ func _build_room() -> void:
 			var in_window: bool = row in [4, 5, 6] and x + w > 1.0 and x < 2.6
 			if not in_window:
 				var g: float = rng.randf_range(0.19, 0.29)
-				_add(self, _box(w - 0.05, 0.55, 0.3), _mat(Color(g * 1.5, g * 1.22, g * 1.08)), Vector3(x + w / 2.0, 0.29 + row * 0.6, -2.4 + rng.randf_range(-0.04, 0.04)))
+				_add(self, _box(w - 0.05, 0.55, 0.3), _mat(Color(g * 1.5, g * 1.22, g * 1.08), 0.85, 0.0, 4), Vector3(x + w / 2.0, 0.29 + row * 0.6, -2.4 + rng.randf_range(-0.04, 0.04)))
 			x += w
 	# 夜窗
 	var sky: StandardMaterial3D = _mat(Color("#27365f"))
@@ -157,8 +189,8 @@ func _build_room() -> void:
 	moon_m.emission_enabled = true
 	moon_m.emission = Color("#f2efd8")
 	_add(self, _cyl(0.2, 0.2, 0.03, 24), moon_m, Vector3(2.0, 3.7, -2.55), Vector3(90, 0, 0))
-	var wood: StandardMaterial3D = _mat(Color("#4a2f1f"))
-	var wood_dark: StandardMaterial3D = _mat(Color("#33211a"))
+	var wood: StandardMaterial3D = _mat(Color("#4a2f1f"), 0.85, 0.0, 3)
+	var wood_dark: StandardMaterial3D = _mat(Color("#33211a"), 0.85, 0.0, 3)
 	for v: Array in [[Vector3(1.8, 2.38, -2.2), _box(2.3, 0.14, 0.3)], [Vector3(1.8, 4.3, -2.2), _box(2.3, 0.14, 0.3)],
 			[Vector3(0.7, 3.35, -2.2), _box(0.14, 1.9, 0.3)], [Vector3(2.9, 3.35, -2.2), _box(0.14, 1.9, 0.3)],
 			[Vector3(1.8, 3.35, -2.3), _box(0.06, 1.9, 0.06)], [Vector3(1.8, 3.3, -2.3), _box(2.2, 0.06, 0.06)]]:
@@ -184,7 +216,7 @@ func _build_room() -> void:
 	# 木炭堆與礦石箱
 	_add(self, _box(1.0, 0.5, 0.8), wood, Vector3(-6.9, 0.25, 0.9))
 	for i: int in 22:
-		_add(self, _box(0.2, 0.16, 0.22), _mat(Color("#151417")), Vector3(-6.9 + rng.randf_range(-0.38, 0.38), 0.55 + rng.randf_range(0, 0.16), 0.9 + rng.randf_range(-0.28, 0.28)), Vector3(rng.randf_range(0, 90), rng.randf_range(0, 90), 0))
+		_add(self, _box(0.2, 0.16, 0.22), _mat(Color("#151417"), 0.85, 0.0, 4), Vector3(-6.9 + rng.randf_range(-0.38, 0.38), 0.55 + rng.randf_range(0, 0.16), 0.9 + rng.randf_range(-0.28, 0.28)), Vector3(rng.randf_range(0, 90), rng.randf_range(0, 90), 0))
 
 
 func _build_furnace() -> void:
@@ -193,15 +225,15 @@ func _build_furnace() -> void:
 	for row: int in 3:
 		for i: int in 5:
 			var g: float = rng.randf_range(0.2, 0.3)
-			_add(self, _box(0.53, 0.3, 1.5), _mat(Color(g * 1.9, g * 1.1, g * 0.86)), Vector3(-5.4 + i * 0.56, 0.17 + row * 0.33, -0.35 + rng.randf_range(-0.02, 0.02)))
-	var stone: StandardMaterial3D = _mat(Color("#49342e"))
+			_add(self, _box(0.53, 0.3, 1.5), _mat(Color(g * 1.9, g * 1.1, g * 0.86), 0.85, 0.0, 4), Vector3(-5.4 + i * 0.56, 0.17 + row * 0.33, -0.35 + rng.randf_range(-0.02, 0.02)))
+	var stone: StandardMaterial3D = _mat(Color("#49342e"), 0.85, 0.0, 4)
 	_add(self, _box(0.3, 0.42, 1.5), stone, Vector3(-5.6, 1.2, -0.35))
 	_add(self, _box(0.3, 0.42, 1.5), stone, Vector3(-2.95, 1.2, -0.35))
 	_add(self, _box(2.9, 0.75, 0.35), stone, Vector3(-4.28, 1.35, -1.05))
 	# 煙罩
 	var hood: Mesh = _cyl(0.42, 1.75, 1.5, 4)
-	_add(self, hood, _mat(Color("#33292b")), Vector3(-4.28, 3.05, -1.15), Vector3(0, 45, 0))
-	_add(self, _box(0.72, 1.6, 0.72), _mat(Color("#33292b")), Vector3(-4.28, 4.4, -1.15))
+	_add(self, hood, _mat(Color("#33292b"), 0.85, 0.0, 1), Vector3(-4.28, 3.05, -1.15), Vector3(0, 45, 0))
+	_add(self, _box(0.72, 1.6, 0.72), _mat(Color("#33292b"), 0.85, 0.0, 1), Vector3(-4.28, 4.4, -1.15))
 	coal_mat = _mat(Color("#1c1210"))
 	coal_mat.emission_enabled = true
 	_add(self, _box(2.35, 0.12, 1.1), coal_mat, Vector3(-4.28, 1.05, -0.35))
@@ -215,8 +247,8 @@ func _build_furnace() -> void:
 	fire_light.shadow_enabled = true
 	add_child(fire_light)
 	# 風箱
-	var leather: StandardMaterial3D = _mat(Color("#5b3524"))
-	var wood: StandardMaterial3D = _mat(Color("#6a4429"))
+	var leather: StandardMaterial3D = _mat(Color("#5b3524"), 0.85, 0.0, 5)
+	var wood: StandardMaterial3D = _mat(Color("#6a4429"), 0.85, 0.0, 3)
 	_add(self, _box(0.95, 0.09, 0.75), wood, Vector3(-2.35, 0.55, -0.6))
 	bellows_top = Node3D.new()
 	bellows_top.position = Vector3(-2.82, 0.6, -0.6)
@@ -227,47 +259,54 @@ func _build_furnace() -> void:
 
 func _build_anvil() -> void:
 	var iron: StandardMaterial3D = _mat(Color("#4d515c"), 0.38, 0.55)
-	_add(self, _cyl(0.55, 0.62, 0.55, 12), _mat(Color("#4b2f20")), Vector3(0, 0.27, 0.25))
+	_add(self, _cyl(0.55, 0.62, 0.55, 12), _mat(Color("#4b2f20"), 0.85, 0.0, 3), Vector3(0, 0.27, 0.25))
 	Scenery.anvil(self, Vector3(0, 0.53, 0.25), 1.12)
+	_tag(1)
 	hammer = Node3D.new()
 	hammer.position = Vector3(0.95, 1.2, 0.95)
 	hammer.rotation_degrees = Vector3(0, 32, 62)
 	add_child(hammer)
-	_add(hammer, _cyl(0.03, 0.036, 1.0, 8), _mat(Color("#7b5232")), Vector3(-0.42, 0, 0), Vector3(0, 0, 90))
+	_add(hammer, _cyl(0.03, 0.036, 1.0, 8), _mat(Color("#7b5232"), 0.85, 0.0, 3), Vector3(-0.42, 0, 0), Vector3(0, 0, 90))
 	_add(hammer, _box(0.19, 0.4, 0.2), iron, Vector3(-0.9, 0, 0))
 
 
 func _build_barrels() -> void:
 	for d: Array in [["water", 2.5, Color("#2f6f8f")], ["oil", 3.75, Color("#6d4a17")]]:
 		var x: float = d[1]
-		_add(self, _cyl(0.5, 0.44, 0.95, 16), _mat(Color("#53351f")), Vector3(x, 0.47, 0.3))
+		_add(self, _cyl(0.5, 0.44, 0.95, 16), _mat(Color("#53351f"), 0.85, 0.0, 3), Vector3(x, 0.47, 0.3))
 		for y: float in [0.2, 0.75]:
 			_add(self, _cyl(0.515, 0.51 if y > 0.5 else 0.475, 0.07, 16), _mat(Color("#3a3c44"), 0.5, 0.5), Vector3(x, y, 0.3))
-		var m: StandardMaterial3D = _mat(d[2], 0.15, 0.1)
+		var m: StandardMaterial3D = _mat(d[2], 0.15, 0.1, 6)
 		liquids[d[0]] = _add(self, _cyl(0.45, 0.45, 0.02, 16), m, Vector3(x, 0.95, 0.3))
 
 
 func _build_grinder() -> void:
-	var wood: StandardMaterial3D = _mat(Color("#5d3b25"))
+	var wood: StandardMaterial3D = _mat(Color("#5d3b25"), 0.85, 0.0, 3)
 	for z: float in [0.0, 0.7]:
 		_add(self, _box(0.12, 1.1, 0.12), wood, Vector3(5.95, 0.55, z - 0.1), Vector3(0, 0, -14))
 		_add(self, _box(0.12, 1.1, 0.12), wood, Vector3(6.65, 0.55, z - 0.1), Vector3(0, 0, 14))
 	wheel = Node3D.new()
 	wheel.position = Vector3(6.3, 1.0, 0.25)
 	add_child(wheel)
-	_add(wheel, _cyl(0.55, 0.55, 0.26, 28), _mat(Color("#8d8478"), 0.95), Vector3.ZERO, Vector3(90, 0, 0))
+	_add(wheel, _cyl(0.55, 0.55, 0.26, 28), _mat(Color("#8d8478"), 0.95, 0.0, 4), Vector3.ZERO, Vector3(90, 0, 0))
 	for i: int in 4:
-		_add(wheel, _box(0.07, 0.9, 0.27), _mat(Color("#7b7267")), Vector3.ZERO, Vector3(0, 0, i * 45))
+		_add(wheel, _box(0.07, 0.9, 0.27), _mat(Color("#7b7267"), 0.85, 0.0, 4), Vector3.ZERO, Vector3(0, 0, i * 45))
 
 
 func _build_props() -> void:
 	Scenery.barrel(self, Vector3(-7.7, 0, -1.3), 1.15)
+	_tag(3)
 	Scenery.barrel(self, Vector3(-6.9, 0, -1.55), 0.95)
+	_tag(3)
 	Scenery.crate(self, Vector3(8.0, 0, -1.4), 1.1, 0.3)
+	_tag(3)
 	Scenery.crate(self, Vector3(7.95, 0.68, -1.4), 0.8, 0.7)
+	_tag(3)
 	Scenery.crate(self, Vector3(1.2, 0, -1.7), 0.95, 0.1)
+	_tag(3)
 	Scenery.pot(self, Vector3(1.35, 2.45, -2.1), Color("#f59ab0"))
 	Scenery.lamp(self, Vector3(4.45, -0.2, -1.65))
+	_tag(1)
 
 
 func _build_steel() -> void:
@@ -278,6 +317,9 @@ func _build_steel() -> void:
 	steel_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	steel_mesh = MeshInstance3D.new()
 	steel_mesh.material_override = steel_mat
+	if pbr:
+		steel_pbr = Kit.pbr_new("room")
+		steel_mesh.material_override = steel_pbr
 	steel.add_child(steel_mesh)
 	steel_light = OmniLight3D.new()
 	steel_light.omni_range = 2.6
@@ -292,8 +334,10 @@ func _build_steel() -> void:
 	steel.add_child(pole)
 	var brass: StandardMaterial3D = _mat(Color("#b58a3e"), 0.35, 0.5)
 	_add(hilt, _box(0.07, 0.07, 0.52), brass, Vector3(0.3, 0, 0))
-	_add(hilt, _cyl(0.045, 0.05, 0.46, 10), _mat(Color("#5a2a22")), Vector3(0.05, 0, 0), Vector3(0, 0, 90))
+	_add(hilt, _cyl(0.045, 0.05, 0.46, 10), _mat(Color("#5a2a22"), 0.85, 0.0, 5), Vector3(0.05, 0, 0), Vector3(0, 0, 90))
 	_add(hilt, Kit.ball(0.075, 12), brass, Vector3(-0.22, 0, 0))
+	if pbr:
+		Kit.merge(hilt, [])
 	steel.visible = false
 
 
@@ -371,6 +415,10 @@ func paint_heat(t: float) -> void:
 	steel_mat.emission_energy_multiplier = k
 	steel_light.light_color = c.lightened(0.15)
 	steel_light.light_energy = clampf((t - 600.0) / 260.0, 0.0, 2.4)
+	if pbr:
+		if t > 700.0:
+			finish = 0.0      # 重新燒紅會長回氧化皮
+		_steel(Color("#7c818c"), c, k)
 
 
 func paint_temper(t: float) -> void:
@@ -380,6 +428,27 @@ func paint_temper(t: float) -> void:
 	steel_mat.emission = SteelColor.temper(t)
 	steel_mat.emission_energy_multiplier = 0.62
 	steel_light.light_energy = 0.0
+	if pbr:      # 氧化膜的顏色染在金屬反光上；保留一點自發光，火候才看得清楚
+		finish = maxf(finish, 0.8)
+		_steel(SteelColor.temper(t), SteelColor.temper(t), 0.68)
+
+
+func _steel(tint: Color, heat: Color, k: float) -> void:
+	steel_pbr.set_shader_parameter("tint", tint)
+	steel_pbr.set_shader_parameter("heat", heat)
+	steel_pbr.set_shader_parameter("heat_k", k)
+	steel_pbr.set_shader_parameter("finish", finish)
+
+
+## 完工：磨亮的刀身
+func polish() -> void:
+	steel_mat.metallic = 0.4
+	steel_mat.roughness = 0.3
+	steel_mat.albedo_color = Color("#c9ced6")
+	steel_mat.emission_energy_multiplier = 0.12
+	if pbr:
+		finish = 1.0
+		_steel(Color("#a9afbb"), Color.BLACK, 0.0)
 
 
 func go(to: String, time: float = 0.45, rot: Vector3 = Vector3.ZERO, medium: String = "") -> void:
@@ -417,13 +486,15 @@ func assemble(id: String, on: bool) -> void:
 		c.queue_free()
 	if not pole.visible:
 		return
-	var wood: StandardMaterial3D = _mat(Color("#7b5232"))
+	var wood: StandardMaterial3D = _mat(Color("#7b5232"), 0.85, 0.0, 3)
 	var x: float = steel_mesh.position.x
 	if id == "spear":
 		_add(pole, _cyl(0.05, 0.05, 1.7, 10), wood, Vector3(x - 0.7, 0, 0), Vector3(0, 0, 90))
 	else:
 		var at: float = x + (0.12 if id == "axe" else 0.75)
 		_add(pole, _cyl(0.05, 0.06, 1.7, 10), wood, Vector3(at, 0, 0.62), Vector3(90, 0, 0))
+	if pbr:
+		Kit.merge(pole, [])
 
 
 func splash(medium: String) -> void:
@@ -455,9 +526,16 @@ func animate(dt: float, furnace_ratio: float, blowing: bool, grinding: bool) -> 
 	var flicker: float = 1.0 + 0.09 * sin(_time * 11.0) + 0.07 * sin(_time * 17.3 + 1.0)
 	coal_mat.emission = Color("#b32c08").lerp(Color("#ffb347"), _fire)
 	coal_mat.emission_energy_multiplier = (0.55 + 0.9 * _fire) * flicker
-	fire_light.light_energy = (1.3 + 2.6 * _fire) * flicker
+	fire_light.light_energy = (1.3 + 2.6 * _fire) * flicker * ((2.1 if Settings.low else 1.35) if pbr else 1.0)
 	embers.speed_scale = 0.7 + 1.6 * _fire
 	bellows_top.rotation_degrees.z = 9.0 + (9.0 * sin(_time * 7.0) if blowing else 0.0)
 	wheel.rotation.z -= dt * (13.0 if grinding else 0.0)
 	grind_sparks.emitting = grinding
+	if pbr:
+		Kit.pbr_mat("room").set_shader_parameter("fire", (0.5 + 1.1 * _fire) * flicker)
+		steel_pbr.set_shader_parameter("fire", (0.5 + 1.1 * _fire) * flicker)
+		if grinding and finish < 1.0:      # 越磨越亮
+			finish = minf(1.0, finish + dt * 0.12)
+			steel_pbr.set_shader_parameter("finish", finish)
+	dof.step(dt, not Settings.low, cam, steel.position + Vector3(1.0, 0, 0) if steel.visible else SPOTS[spot]["look"], Vector2(0.42, 0.3), 0.75)
 	burn_sparks.position = steel.position + Vector3(1.05, 0.12, 0)

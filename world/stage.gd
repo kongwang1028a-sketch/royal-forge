@@ -39,6 +39,8 @@ var chips: CPUParticles3D
 var dust: Array[CPUParticles3D] = []
 var slow: float = 0.0                 # 看破後，敵人與投射物變慢
 var trial: Trial
+var water: Water
+var dof: Dof
 var reveal: float = 0.0               # 頭目現身時鏡頭移向牠
 
 
@@ -186,6 +188,11 @@ func _build() -> void:
 		var m: Array = data["mines"][i]
 		_add_mine(i, Vector3(m[0], 0, m[1]))
 	_merge_static()
+	if data.has("ponds"):
+		water = Water.create(self)
+		add_child(water)
+	dof = Dof.new()
+	add_child(dof)
 	var d: Dictionary = Game.st["drop"]
 	if not d.is_empty() and d["stage"] == id:
 		_add_drop(d)
@@ -198,6 +205,13 @@ func _build() -> void:
 func apply_quality() -> void:
 	sun.shadow_enabled = not Settings.low
 	env.glow_enabled = not Settings.low
+	if water:
+		water.apply_quality()
+	var metal: float = 0.0 if not Plus.on("pbr") else (0.35 if data.get("indoor", false) or data.get("dark", false) else 0.75)
+	Sculpt.body_mat().set_shader_parameter("env_map", load("res://assets/pbr/sky.png"))
+	Sculpt.body_mat().set_shader_parameter("env_k", metal)
+	Kit.pbr_mat("sky").set_shader_parameter("env_k", metal * 1.15)
+	Kit.pbr_mat("sky").set_shader_parameter("fine", 0.0 if Settings.low else 1.0)
 	if mood:
 		mood.apply_quality()
 	var we: CPUParticles3D = get_node_or_null("Weather")
@@ -346,6 +360,9 @@ func _wild(rng: RandomNumberGenerator) -> void:
 				break
 		if not ok:
 			continue
+		if in_pond(p, 1.05):      # 水裡不長樹、不放石頭（亂數照樣用掉，其他位置才不會變）
+			rng.randf()
+			continue
 		if i < int(n[0]) and tree != "none":
 			trees.append(Scenery.tree(self, p, rng.randf_range(0.8, 1.35), tree))
 			circles.append(Vector3(p.x, p.z, 0.45))
@@ -353,6 +370,14 @@ func _wild(rng: RandomNumberGenerator) -> void:
 			var s: float = rng.randf_range(0.7, 1.5)
 			Scenery.rock(self, p, s, rock)
 			circles.append(Vector3(p.x, p.z, 0.6 * s))
+	for i: int in (data.get("ponds", []) as Array).size():      # 對岸的樹，倒影才有內容
+		var q: Array = data["ponds"][i]
+		for j: int in 3:
+			var f: float = [-0.62, 0.08, 0.7][j]
+			var p: Vector3 = Vector3(q[0] + f * q[2], 0, q[1] - q[3] * (sqrt(1.0 - f * f) + 0.3))
+			if keep.all(func(v: Vector3) -> bool: return Vector2(p.x - v.x, p.z - v.y).length() > v.z) and absf(p.z) > 2.2 and absf(p.z) < half.y - 1.0:
+				trees.append(Scenery.tree(self, p, [0.95, 0.75, 1.1][(i + j) % 3], tree))
+				circles.append(Vector3(p.x, p.z, 0.45))
 	if tree != "none" and not data.has("ring"):      # 踩出來的小路
 		for i: int in int(half.x * 1.1):
 			var px: float = -half.x + i * 1.85
@@ -543,6 +568,10 @@ func remove_person(who: String) -> void:
 
 
 # ---- 碰撞 ----
+func in_pond(p: Vector3, k: float = 1.0) -> bool:
+	return (data.get("ponds", []) as Array).any(func(q: Array) -> bool: return Vector2((p.x - q[0]) / q[2], (p.z - q[1]) / q[3]).length() < k)
+
+
 func resolve(p: Vector3, r: float) -> Vector3:
 	p.x = clampf(p.x, -half.x + r, half.x - r)
 	p.z = clampf(p.z, -half.y + r, half.y - r)
@@ -1009,6 +1038,7 @@ func present(dt: float) -> void:
 	_clear_view()
 	shake = move_toward(shake, 0.0, dt * 0.7)
 	_cam(1.0 - exp(-6.0 * dt))
+	_lens(dt)
 	_light(1.0 - exp(-2.0 * dt))
 	mood.refresh(daylight)
 	for w: String in people:
@@ -1028,6 +1058,16 @@ func present(dt: float) -> void:
 	var we: Node = get_node_or_null("Weather")
 	if we:
 		(we as Node3D).position = player.position + Vector3(0, 7.0 if data.has("snow") else 0.0, 0)
+
+
+## 景深：對話時對焦在說話的人，頭目登場時對焦在頭目；戰鬥中不模糊
+func _lens(dt: float) -> void:
+	var show: bool = reveal > 0.0 and boss != null and is_instance_valid(boss)
+	var talk: bool = focus != Vector3.INF
+	var at: Vector3 = boss.position + Vector3(0, 1.4, 0) if show else (focus + Vector3(0, 0.8, 0) if talk else Vector3.ZERO)
+	dof.step(dt, show or talk, cam, at, Vector2(0.4, 0.36) if show else Vector2(0.26, 0.26))
+	if water:
+		water.step(dt)
 
 
 func _cam(k: float) -> void:

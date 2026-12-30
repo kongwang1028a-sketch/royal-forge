@@ -338,7 +338,7 @@ func switches() -> void:
 	var keep: Dictionary = Settings.values.duplicate()
 	for f: Array in Plus.FEATURES: Settings.values["f_" + f[0]] = false
 	m.plus.features_menu(func() -> void: pass)
-	check(m.menu.list.get_child_count() == Plus.FEATURES.size() + 2, "功能開關選單")
+	check(m.menu.list.get_child_count() == Plus.FEATURES.size() + Plus.LOOKS.size() + 4, "功能開關選單")
 	m.menu.on_close = Callable()
 	m.menu.close()
 	await enter("town", "church")

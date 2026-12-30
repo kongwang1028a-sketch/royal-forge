@@ -1,4 +1,4 @@
-# 王都鍛造師 1.1
+# 王都鍛造師 1.2
 
 用 Godot **4.7.2 stable** 製作，請勿升級版本。
 
@@ -33,6 +33,7 @@
 | 常客訂單、對話、請託 | `data/customers.json` |
 | 主線台詞 | `story/build_story.py`，改完執行 `python3 story/build_story.py` |
 | 鑲嵌效果、來客、名聲、成就、試煉祝福 | `data/plus.json` |
+| 金屬、木頭、石頭的貼圖 | `tools/make_pbr.py` |
 | 地圖大小、敵人與礦點位置 | `data/stages.json` |
 
 ## 程式結構

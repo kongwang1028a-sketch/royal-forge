@@ -58,6 +58,24 @@ static func ball(r: float, seg: int = 12) -> Mesh:
 	return _meshes[key]
 
 
+## 物理材質。where：room 鍛造室、sky 戶外，決定金屬反射的景色
+static func pbr_mat(where: String) -> ShaderMaterial:
+	var key: String = "pbr_" + where
+	if not _mats.has(key):
+		_mats[key] = pbr_new(where)
+		(_mats[key] as ShaderMaterial).set_shader_parameter("tint", Color("#c9d2e0") if where == "sky" else Color.WHITE)
+	return _mats[key]
+
+
+static func pbr_new(where: String) -> ShaderMaterial:
+	var m: ShaderMaterial = ShaderMaterial.new()
+	m.shader = load("res://world/pbr.gdshader")
+	m.set_shader_parameter("surface", load("res://assets/pbr/surface.png"))
+	m.set_shader_parameter("env_map", load("res://assets/pbr/%s.png" % where))
+	m.set_shader_parameter("fine", 0.0 if Settings.low else 1.0)
+	return m
+
+
 static func add(parent: Node3D, mesh: Mesh, m: Material, pos: Vector3 = Vector3.ZERO, rot: Vector3 = Vector3.ZERO, shadow: bool = true) -> MeshInstance3D:
 	var i: MeshInstance3D = MeshInstance3D.new()
 	i.mesh = mesh
@@ -143,7 +161,7 @@ static func weapon(recipe: String) -> Node3D:
 		return root
 	var blade: MeshInstance3D = MeshInstance3D.new()
 	blade.mesh = BladeMesh.build(recipe, 1.0)
-	blade.material_override = steel
+	blade.material_override = pbr_mat("sky") if Plus.on("pbr") else steel
 	root.add_child(blade)
 	match recipe:
 		"sword", "dagger":
@@ -192,23 +210,27 @@ static func merge(root: Node3D, skip: Array) -> void:
 		for q: int in mi.mesh.get_surface_count():
 			var arr: Array = (mi.mesh.get_meta("arr") as Array)[q] if mi.mesh.has_meta("arr") else mi.mesh.surface_get_arrays(q)
 			var mm: Material = mi.material_override if mi.material_override else mi.mesh.surface_get_material(q)
-			var m: StandardMaterial3D = Sculpt.scene_mat() if mm == Sculpt.body_mat() else mm as StandardMaterial3D
+			var steel: bool = mm is ShaderMaterial and mm != Sculpt.body_mat()      # 陳列架、地上插的武器
+			var m: StandardMaterial3D = Sculpt.scene_mat() if mm == Sculpt.body_mat() or steel else mm as StandardMaterial3D
 			var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 			var col: PackedColorArray = PackedColorArray()
+			var kind: int = int(mi.get_meta("pbr", m.get_meta("pbr", -1)))
 			var plain: bool = not m.emission_enabled and m.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and m.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED
 			if m.vertex_color_use_as_albedo and arr[Mesh.ARRAY_COLOR] != null:
 				col = arr[Mesh.ARRAY_COLOR]
 			else:
 				col.resize(v.size())
 				col.fill(m.albedo_color if plain else Color.WHITE)
-			var key: Array = [(Sculpt.scene_mat() if mi.cast_shadow else Sculpt.flat_mat()) if plain else m, mi.cast_shadow]
+			var key: Array = [mm, mi.cast_shadow] if steel else [pbr_mat("room"), mi.cast_shadow] if plain and kind >= 0 else [(Sculpt.scene_mat() if mi.cast_shadow else Sculpt.flat_mat()) if plain else m, mi.cast_shadow]
 			if not tools.has(key):
-				tools[key] = [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedInt32Array()]
+				tools[key] = [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedInt32Array(), PackedVector2Array(), PackedVector2Array()]
 			var t: Array = tools[key]
 			var av: PackedVector3Array = t[0]
 			var an: PackedVector3Array = t[1]
 			var ac: PackedColorArray = t[2]
 			var ai: PackedInt32Array = t[3]
+			var au: PackedVector2Array = t[4]
+			var ak: PackedVector2Array = t[5]
 			t.fill(null)      # 放掉舊的參照，附加時就不必整份複製
 			var base: int = av.size()
 			av.append_array(tr * v)
@@ -220,7 +242,19 @@ static func merge(root: Node3D, skip: Array) -> void:
 				for i: int in idx.size():
 					idx[i] += base
 			ai.append_array(idx)
-			tools[key] = [av, an, ac, ai]
+			if steel:
+				au.append_array(arr[Mesh.ARRAY_TEX_UV])
+				ak.append_array(arr[Mesh.ARRAY_TEX_UV2])
+			elif kind >= 0:      # 模型上的位置與材質種類；木紋順著最長的一邊
+				var sc: Vector3 = tr.basis.get_scale()
+				var long: int = (mi.mesh.get_aabb().size * sc).max_axis_index()
+				var shift: Vector3 = Vector3(tr.origin.z * 1.7, tr.origin.x * 1.3, tr.origin.y * 2.1)
+				for i: int in v.size():
+					var r: Vector3 = v[i] * sc
+					r = (Vector3(r.x, r.y, r.z) if long == 0 else (Vector3(r.y, r.z, r.x) if long == 1 else Vector3(r.z, r.x, r.y))) + shift
+					au.append(Vector2(r.x, r.y))
+					ak.append(Vector2(r.z, 1.0 if kind == 3 and col[i].s < 0.22 else float(kind)))      # 木桶上的灰色部分是鐵箍
+			tools[key] = [av, an, ac, ai, au, ak]
 		old.append(mi)
 	for key: Array in tools:
 		var t: Array = tools[key]
@@ -230,12 +264,17 @@ static func merge(root: Node3D, skip: Array) -> void:
 		arr[Mesh.ARRAY_NORMAL] = t[1]
 		arr[Mesh.ARRAY_COLOR] = t[2]
 		arr[Mesh.ARRAY_INDEX] = t[3]
+		if not (t[4] as PackedVector2Array).is_empty():
+			arr[Mesh.ARRAY_TEX_UV] = t[4]
+			arr[Mesh.ARRAY_TEX_UV2] = t[5]
 		var am: ArrayMesh = ArrayMesh.new()
 		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 		var out: MeshInstance3D = MeshInstance3D.new()
 		out.mesh = am
 		out.material_override = key[0]
 		out.cast_shadow = key[1]
+		if not key[1]:
+			out.layers = 2      # 地面類，水面反射時不畫
 		root.add_child(out)
 		if key[0] == blob_mat():
 			out.add_to_group("blob")
@@ -257,6 +296,7 @@ static func label(p: Node3D, text: String, pos: Vector3, size: int = 40, c: Colo
 	l.outline_modulate = Color(0.06, 0.04, 0.05, 0.9)
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
+	l.layers = 2
 	l.position = pos
 	p.add_child(l)
 	return l

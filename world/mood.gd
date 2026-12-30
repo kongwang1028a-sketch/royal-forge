@@ -63,6 +63,7 @@ func _build() -> void:
 			l.material_override = mt
 			l.position.y = 0.3 + i * 0.75
 			l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			l.layers = 2
 			add_child(l)
 			mists.append(mt)
 			layers.append(l)
@@ -138,6 +139,7 @@ func _shafts() -> void:
 	n.mesh = m
 	n.material_override = shaft
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.layers = 2
 	add_child(n)
 	beams = n
 

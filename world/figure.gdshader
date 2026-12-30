@@ -3,6 +3,8 @@ render_mode cull_disabled;
 // 人物與魔物的材質。UV、UV2.x 是模型上的原始位置，UV2.y 是材質種類：
 // 0 一般、1 布、2 皮革、3 金屬、4 頭髮與毛、5 皮膚、6 濕潤（史萊姆）
 uniform float fine = 1.0;      // 低畫質時為 0，省略紋理
+uniform sampler2D env_map : source_color, filter_linear_mipmap, repeat_enable;
+uniform float env_k = 0.0;     // 金屬反射天空的強度
 varying vec3 rp;
 varying float kind;
 varying vec3 grain;      // 髮絲方向
@@ -43,6 +45,13 @@ void fragment() {
 		float n = noise(rp * vec3(18.0, 60.0, 18.0));
 		c *= 0.72 + 0.2 * n + 0.22 * clamp(NORMAL.y, -0.6, 1.0);
 		EMISSION = c * edge * 0.3;
+		if (env_k > 0.0) {
+			vec3 r = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, NORMAL), 0.0)).xyz;
+			vec2 e = vec2(atan(r.x, -r.z) / TAU + 0.5, acos(clamp(r.y, -1.0, 1.0)) / PI);
+			vec3 env = textureLod(env_map, e, 2.0 + 2.0 * n).rgb;
+			EMISSION += c * env * env_k * (0.6 + 0.4 * n);
+			c *= 0.72;
+		}
 	} else if (kind > 3.5 && kind < 4.5) {     // 頭髮：一絲一絲的深淺
 		c *= 0.88 + 0.2 * noise(vec3(rp.x * 75.0, rp.y * 5.0, rp.z * 75.0));
 	} else if (kind > 4.5 && kind < 5.5) {     // 皮膚：邊緣透出暖色

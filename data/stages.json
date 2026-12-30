@@ -15,7 +15,7 @@
 "golem":{"name":"礦坑深處","size":[26,24],"ground":"#3b3230","cave":"#4a3d3a","music":"boss","tree":"none","rock":"#5a4a46","dark":true,"parent":"field","back":"north",
  "spawns":{"door":[0,8.5]},"scatter":[0,14],"seed":5,"interact":[{"t":"exit","p":[0,11],"to":"field","spawn":"north","text":"離開礦坑"}],"enemies":[["golem",0,-4]]},
 "swamp":{"name":"毒霧沼澤","size":[58,40],"ground":"#4a5238","music":"wild","tree":"swamp","rock":"#5c6450","fog":"#5f7058",
- "spawns":{"gate":[-25,0],"camp":[-18,3],"north":[23,-9]},"scatter":[56,18],"seed":7,
+ "spawns":{"gate":[-25,0],"camp":[-18,3],"north":[23,-9]},"ponds":[[-10,8.5,5.2,3.2],[3.5,-6,5.6,3.4],[19.5,-3,4.4,2.8],[-19,-10,4.6,3.0]],"scatter":[56,18],"seed":7,
  "interact":[{"t":"camp","p":[-18,1],"text":"營地"},{"t":"sign","p":[-14.5,-1],"text":"告示牌","say":"獵人留下的字：「母樹的藤蔓會纏住鈍刀。鋒利度 70 以上，才切得斷。」"},{"t":"bossgate","p":[25.5,-11],"to":"treant","text":"母樹所在的空地"},{"t":"exit","p":[27.5,6],"to":"snow","spawn":"gate","text":"往凍風雪山","flag":"snow_open","locked":"藤蔓牆擋住了去路。母樹還活著。"}],
  "mines":[[-8,-13],[3,12],[12,-14],[18,10],[-3,3]],
  "enemies":[["mosskin",-6,-6],["thornwolf",0,8],["mosskin",7,3],["thornwolf",10,-8],["thornwolf",12,-6],["mosskin",17,2],["rock",14,-14]]},

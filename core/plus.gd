@@ -3,7 +3,7 @@ extends RefCounted
 ## 1.1 版新增功能的規則：鑲嵌、名聲、來客、行情、懸賞、成就、二周目、試煉祝福。
 ## 每一項都有開關（Settings 的 f_ 開頭），全部關掉就等於 1.0 版的玩法。
 
-const VERSION: String = "1.1"
+const VERSION: String = "1.2"
 ## [開關, 名稱, 說明]
 const FEATURES: Array = [
 	["counter", "看破與處決", "看破：敵人快打中時才翻滾，周圍會慢下來，接下來 2 秒內的第一擊傷害 1.5 倍。\n\n處決：敵人失去平衡時，第一擊傷害 2.2 倍。"],
@@ -16,6 +16,12 @@ const FEATURES: Array = [
 	["trial", "劍之試煉與結局後內容", "打倒熔爐巨像之後，可以在教堂進入夢中的競技場，一波一波挑戰。倒下不會有任何損失。\n\n結局之後，可以回到各個地區，也能從書桌開始二周目。"],
 	["feats", "成就", "共 27 項。每完成一項得到 30 G。"],
 	["face", "對話頭像", "對話時顯示說話者的臉。"]]
+
+## 1.2 版的畫面效果
+const LOOKS: Array = [
+	["pbr", "物理材質（PBR）", "武器、盔甲與鍛造室的金屬、木頭、石頭會照真實方式反光，刀身有磨痕，鐵砧有鎚痕。\n\n換場景或重新進入鍛造室後生效。"],
+	["dof", "電影景深（DOF）", "對話、頭目登場時，背景會變模糊。高畫質時，鍛造室也有。戰鬥中不會模糊。"],
+	["water", "水面反射（Planar Reflections）", "毒霧沼澤的水面會映出樹木和人物。\n\n只在高畫質時有真正的反射，低畫質會用簡化的水面。"]]
 
 static var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/plus.json"))
 

@@ -63,7 +63,7 @@ func show_title() -> void:
 		rows.append(["讀取存檔", load_menu])
 	rows.append(["鍛造練習", practice])
 	rows.append(["設定", settings_menu])
-	rows.append(["1.1 版新功能", func() -> void: plus.features_menu(_focus_title)])
+	rows.append(["新功能", func() -> void: plus.features_menu(_focus_title)])
 	var grid: GridContainer = GridContainer.new()      # 手機螢幕矮，改成兩欄
 	grid.columns = 2 if Settings.touch else 1
 	grid.add_theme_constant_override("h_separation", 14)
@@ -1049,7 +1049,7 @@ func settings_menu() -> void:
 		rows.append({"text": a[1], "right": "開" if v[a[0]] else "關", "cb": func() -> void:
 			Settings.put(a[0], not v[a[0]])
 			settings_menu()})
-	rows.append({"text": "1.1 版新功能", "right": "開關", "desc": "看說明，或把不喜歡的功能關掉。", "cb": func() -> void: plus.features_menu(settings_menu)})
+	rows.append({"text": "新功能", "right": "開關", "desc": "看說明，或把不喜歡的功能關掉。", "cb": func() -> void: plus.features_menu(settings_menu)})
 	for a: Array in [["volume", "音量"], ["music", "音樂"]]:
 		rows.append({"text": a[1], "right": "%d%%" % roundi(float(v[a[0]]) * 100), "desc": "按一下調整。", "cb": func() -> void:
 			Settings.put(a[0], 0.0 if float(v[a[0]]) >= 0.99 else snappedf(float(v[a[0]]) + 0.2, 0.2))

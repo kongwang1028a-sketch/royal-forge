@@ -12,15 +12,21 @@ func features_menu(back: Callable) -> void:
 	var all: bool = true
 	for f: Array in Plus.FEATURES:
 		all = all and Plus.on(f[0])
+	for f: Array in [["1.2 版畫面"]] + Plus.LOOKS + [["1.1 版玩法"]] + Plus.FEATURES:
+		if f.size() == 1:
+			rows.append({"head": f[0]})
+			continue
 		rows.append({"text": f[1], "right": "開" if Plus.on(f[0]) else "關", "desc": String(f[2]) + "\n\n再按一次可以%s。" % ("關閉" if Plus.on(f[0]) else "開啟"), "cb": func() -> void:
 			Settings.put("f_" + f[0], not Plus.on(f[0]))
+			if m.stage:
+				m.stage.apply_quality()
 			features_menu(back)})
-	rows.append({"text": "全部關閉" if all else "全部開啟", "right": "回到 1.0 的玩法" if all else "", "desc": "全部關閉後，玩法和 1.0 版相同。存檔不受影響，隨時可以再打開。", "cb": func() -> void:
+	rows.append({"text": "玩法全部關閉" if all else "玩法全部開啟", "right": "回到 1.0 的玩法" if all else "", "desc": "全部關閉後，玩法和 1.0 版相同。存檔不受影響，隨時可以再打開。", "cb": func() -> void:
 		for f: Array in Plus.FEATURES:
 			Settings.values["f_" + f[0]] = not all
 		Settings.put("haze", Settings.values["haze"])
 		features_menu(back)})
-	m.menu.open("1.1 版新功能", "每一項都可以單獨開關。", rows, "返回", back)
+	m.menu.open("新功能", "每一項都可以單獨開關。", rows, "返回", back)
 
 
 # ---- 鑲嵌 ----

@@ -398,10 +398,7 @@ func finish_weapon() -> void:
 	ui.set_note("", "")
 	history.append({"name": s.recipe["name"], "grade": s.result["grade"]})
 	world.assemble(weapon_id, true)
-	world.steel_mat.metallic = 0.4
-	world.steel_mat.roughness = 0.3
-	world.steel_mat.albedo_color = Color("#c9ced6")
-	world.steel_mat.emission_energy_multiplier = 0.12
+	world.polish()
 	world.go("show", 0.8, Vector3(58, 0, 6))
 	Audio.play("finish")
 	ui.show_result(s, ForgeReport.diagnose(s), spare_ingots)
