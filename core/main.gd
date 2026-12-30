@@ -10,6 +10,9 @@ var title: CanvasLayer
 var busy: bool = false          # 劇情或轉場中
 var rebinding: String = ""
 var speed_text: float = 1.0
+var pad: TouchPad
+var slow_t: float = 0.0
+var slow_told: bool = false
 
 
 func _ready() -> void:
@@ -17,6 +20,8 @@ func _ready() -> void:
 	menu = ListMenu.new()
 	add_child(hud)
 	add_child(menu)
+	pad = TouchPad.new()
+	add_child(pad)
 	Game.collapsed.connect(_on_collapse, CONNECT_DEFERRED)
 	Game.bankrupt.connect(_on_bankrupt, CONNECT_DEFERRED)
 	Game.order_completed.connect(func(_a: String, _b: Dictionary, _c: Dictionary) -> void: Audio.play("coin"))
@@ -56,7 +61,7 @@ func show_title() -> void:
 	for i: int in rows.size():
 		var b: Button = Button.new()
 		b.text = rows[i][0]
-		b.custom_minimum_size = Vector2(340, 58)
+		b.custom_minimum_size = Vector2(340, 72 if Settings.touch else 58)
 		b.pressed.connect(func() -> void:
 			Audio.play("click")
 			(rows[i][1] as Callable).call())
@@ -231,6 +236,8 @@ func stage_refresh() -> void:
 
 func _lines(lines: Array) -> void:
 	for l: String in Story.fill(lines):
+		if Settings.touch:
+			l = l.replace("到鐵砧前按 E，", "走到鐵砧前，點右下角的按鈕，").replace("左鍵輕攻擊，右鍵重攻擊，空白鍵翻滾，Q 喝藥，Tab 鎖定。", "右下角是攻擊、重擊、翻滾、藥水和鎖定。搖桿推到底會奔跑。")
 		var i: int = l.find("|")
 		var who: String = l.substr(0, i)
 		for pid: String in stage.people:
@@ -250,7 +257,9 @@ func talk_lines(lines: Array, at: Vector3 = Vector3.INF) -> void:
 
 # ---- 每幀與輸入 ----
 func _process(dt: float) -> void:
+	_watch_speed(dt)
 	dt = minf(dt, 0.05)
+	pad.refresh(stage != null and stage.is_inside_tree() and not title and not busy and not menu.is_open and not hud.dialog.visible and not stage.player.dead, stage, prompt_text(stage.near_item()) if stage and not title and not busy else "")
 	if stage == null or not stage.is_inside_tree():
 		return
 	if title:
@@ -280,6 +289,16 @@ func _process(dt: float) -> void:
 		stage.player.lock = stage.boss
 
 
+## 高畫質跑不順時提醒一次
+func _watch_speed(dt: float) -> void:
+	if Settings.low or slow_told or title or busy or dt <= 0.0 or DisplayServer.get_name() == "headless":
+		return
+	slow_t = maxf(0.0, slow_t + (dt if dt > 1.0 / 27.0 else -dt * 2.0))
+	if slow_t > 6.0:
+		slow_told = true
+		Game.message.emit("畫面不順嗎？可以到選單的「設定」把畫質改成「低」")
+
+
 func prompt_text(it: Dictionary) -> String:
 	if it.is_empty():
 		return ""
@@ -291,6 +310,8 @@ func prompt_text(it: Dictionary) -> String:
 
 ## 改鍵要搶在按鈕之前收到按鍵，所以用 _input
 func _input(e: InputEvent) -> void:
+	if e is InputEventScreenTouch and e.pressed and hud.dialog.visible and not menu.is_open and not forge:
+		hud.press_advance()
 	if rebinding != "":
 		if e is InputEventKey and e.pressed:
 			var ks: Dictionary = (Settings.values["keys"] as Dictionary).duplicate()
@@ -958,6 +979,11 @@ func people_menu() -> void:
 
 
 func help_menu() -> void:
+	if Settings.touch:
+		menu.open("操作說明", "左手拖動搖桿移動，右手按按鈕。", [
+			{"text": "移動", "right": "左半邊拖動"}, {"text": "奔跑", "right": "搖桿推到底"}, {"text": "攻擊／重擊／翻滾", "right": "右下按鈕"},
+			{"text": "喝藥／鎖定敵人", "right": "右側小按鈕"}, {"text": "互動", "right": "靠近時出現的橘色按鈕"}, {"text": "對話", "right": "點畫面任何地方"}], "返回", pause_menu)
+		return
 	var rows: Array = []
 	for a: String in ["light", "heavy", "roll", "potion", "lock", "run", "interact", "menu"]:
 		rows.append({"text": Controls.NAMES[a], "right": Controls.key_name(a) + {"light": "／滑鼠左鍵", "heavy": "／滑鼠右鍵"}.get(a, "")})
@@ -967,6 +993,9 @@ func help_menu() -> void:
 func settings_menu() -> void:
 	var v: Dictionary = Settings.values
 	var rows: Array = []
+	rows.append({"text": "畫質", "right": ("低" if Settings.low else "高") + ("（自動）" if v["quality"] == "auto" else ""), "desc": "高：陰影、描邊、光暈、柔邊。\n低：關掉這些效果並降低 3D 解析度，手機和舊電腦比較順，也比較省電。\n\n隨時可以切換。", "cb": func() -> void:
+		Settings.put("quality", "high" if Settings.low else "low")
+		settings_menu()})
 	for a: Array in [["half_damage", "受到的傷害減半"], ["wide_timing", "放寬敲打與研磨判定"], ["color_label", "用文字標示鋼的顏色"], ["shake", "畫面震動"]]:
 		rows.append({"text": a[1], "right": "開" if v[a[0]] else "關", "cb": func() -> void:
 			Settings.put(a[0], not v[a[0]])
@@ -979,7 +1008,8 @@ func settings_menu() -> void:
 	rows.append({"text": "介面大小", "right": "%d%%" % roundi(float(v["text_scale"]) * 100), "cb": func() -> void:
 		Settings.put("text_scale", 1.0 if float(v["text_scale"]) >= 1.14 else float(v["text_scale"]) + 0.05)
 		settings_menu()})
-	rows.append({"text": "更改按鍵", "cb": keys_menu})
+	if not Settings.touch:
+		rows.append({"text": "更改按鍵", "cb": keys_menu})
 	menu.open("設定", "", rows, "返回", _focus_title if title else pause_menu)
 
 

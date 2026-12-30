@@ -43,6 +43,7 @@ static func tree(p: Node3D, pos: Vector3, s: float, kind: String) -> Node3D:
 	var v: int = absi(int(pos.x * 7.0 + pos.z * 13.0)) % 3
 	var yaw: float = pos.x * 3.1
 	_place(p, _shape("trunk_%s_%d" % [kind, v], _trunk.bind(kind, v)), pos, yaw, Vector3.ONE * s)
+	Kit.blob(p, 1.15 * s, pos)
 	return _place(p, _shape("crown_%s_%d" % [kind, v], _crown.bind(kind, v)), pos, yaw, Vector3.ONE * s)
 
 
@@ -129,6 +130,7 @@ static func rock(p: Node3D, pos: Vector3, s: float, c: Color) -> Node3D:
 		if v % 2 == 0:
 			q.rock(Vector3(-0.45, 0.1, 0.34), Vector3(0.22, 0.19, 0.2), base.darkened(0.04), 120 + v, Vector3.ZERO, 6)
 		q.cap(c.lightened(0.38), 0.6))
+	Kit.blob(p, 0.72 * s, pos + Vector3(0.08 * s, 0, 0.05 * s))
 	return _place(p, m, pos, pos.x * 0.7 + pos.z, Vector3.ONE * s)
 
 

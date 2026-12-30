@@ -178,6 +178,8 @@ func _enter_anvil() -> void:
 
 
 func _strike() -> void:
+	if Settings.touch:
+		ui.fold_note(true)
 	if busy or s == null or s.step != ForgeSession.Step.FORGE or s.in_furnace:
 		return
 	if s.strike() == "cold":
@@ -348,7 +350,7 @@ func begin_grind() -> void:
 	var run: int = _run
 	world.go("grind", 0.6, Vector3(0, 0, -6))
 	ui.set_step(6)
-	ui.set_note("開鋒", "刃口角度要穩。用 A、D 或左右方向鍵，把指針留在綠色範圍內十秒。\n\n也可以按下方的按鈕。")
+	ui.set_note("開鋒", "刃口角度要穩。用%s，把指針留在綠色範圍內十秒。" % ("下方的左右按鈕" if Settings.touch else "下方按鈕，或 A、D、左右方向鍵"))
 	ui.clear_bottom()
 	ui.hint("準備……")
 	ui.gauge.mode = "grind"
@@ -359,10 +361,13 @@ func begin_grind() -> void:
 		return
 	ui.clear_bottom()
 	var h: HBoxContainer = ui.row()
-	var a: Button = ui.button("◀　A", "")
-	var d: Button = ui.button("D　▶", "")
+	var a: Button = ui.button("◀　往左" if Settings.touch else "◀　A", "")
+	var d: Button = ui.button("往右　▶" if Settings.touch else "D　▶", "")
 	a.name = "GrindLeft"
 	d.name = "GrindRight"
+	if Settings.touch:
+		a.custom_minimum_size = Vector2(260, 120)
+		d.custom_minimum_size = Vector2(260, 120)
 	h.add_child(a)
 	h.add_child(d)
 	grind_buttons = [a, d]
@@ -505,6 +510,8 @@ func _process(dt: float) -> void:
 			finish_weapon()
 		_present()
 		blowing = s.bellows and not busy
+		if Settings.touch and blowing:
+			ui.fold_note(true)
 		grinding = s.step == ForgeSession.Step.GRIND and not busy
 		if s.step in [ForgeSession.Step.FORGE, ForgeSession.Step.QUENCH]:
 			fire = inverse_lerp(600.0, 1350.0, s.furnace)

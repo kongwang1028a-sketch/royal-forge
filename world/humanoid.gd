@@ -40,6 +40,7 @@ static func create(d: Dictionary) -> Humanoid:
 	h._key = JSON.stringify(d)
 	h.t = randf() * 6.0
 	h._build()
+	Kit.blob(h, 0.36)
 	return h
 
 

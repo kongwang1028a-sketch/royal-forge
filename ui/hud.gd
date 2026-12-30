@@ -26,6 +26,7 @@ var fade: ColorRect
 var combat_only: Array[Control] = []
 var typing: float = -1.0
 var talking: bool = false
+var docks: Dictionary = {}
 
 
 func _ready() -> void:
@@ -68,7 +69,7 @@ func _ready() -> void:
 	combat_only.append(potion)
 	var right: VBoxContainer = VBoxContainer.new()
 	right.add_theme_constant_override("separation", 2)
-	UiKit.dock(root, right, E, B, [0, 24, 34, 0])
+	docks["right"] = UiKit.dock(root, right, E, B, [0, 24, 34, 0])
 	clock = UiKit.label("", 34, UiKit.INK, UiKit.serif(), true)
 	gold = UiKit.label("", 27, UiKit.HOT, UiKit.bold(), true)
 	objective = UiKit.label("", 21, Color("#efe0c8"), null, true)
@@ -82,7 +83,7 @@ func _ready() -> void:
 	UiKit.dock(root, place, C, B, [0, 250, 0, 0])
 	boss_box = VBoxContainer.new()
 	boss_box.visible = false
-	UiKit.dock(root, boss_box, C, E, [0, 0, 0, 46])
+	docks["boss"] = UiKit.dock(root, boss_box, C, E, [0, 0, 0, 46])
 	boss_name = UiKit.label("", 30, UiKit.INK, UiKit.serif(), true)
 	boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	boss_box.add_child(boss_name)
@@ -100,7 +101,7 @@ func _ready() -> void:
 	UiKit.dock(root, prompt, C, E, [0, 0, 0, 120])
 	log_box = VBoxContainer.new()
 	log_box.add_theme_constant_override("separation", 4)
-	UiKit.dock(root, log_box, B, E, [34, 0, 0, 40])
+	docks["log"] = UiKit.dock(root, log_box, B, E, [34, 0, 0, 40])
 	dialog = PanelContainer.new()
 	dialog.custom_minimum_size = Vector2(1180, 210)
 	dialog.visible = false
@@ -124,12 +125,30 @@ func _ready() -> void:
 	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(fade)
 	Game.message.connect(note)
+	relayout()
+	Settings.changed.connect(relayout)
+
+
+## 觸控時讓出兩手拇指的位置：王的血條移到上方，訊息移到搖桿上面
+func relayout() -> void:
+	var t: bool = Settings.touch
+	(docks["right"] as MarginContainer).add_theme_constant_override("margin_right", 116 if t else 34)
+	(docks["boss"] as MarginContainer).add_theme_constant_override("margin_bottom", 0 if t else 46)
+	(docks["boss"] as MarginContainer).add_theme_constant_override("margin_top", 86 if t else 0)
+	boss_box.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if t else Control.SIZE_SHRINK_END
+	boss_bar.custom_minimum_size.x = 430 if t else 1000
+	objective.custom_minimum_size.x = 330 if t else 470
+	(docks["log"] as MarginContainer).add_theme_constant_override("margin_bottom", 280 if t else 40)
+	(bars["hp"][0] as ProgressBar).custom_minimum_size.x = 240 if t else 330
+	(bars["stamina"][0] as ProgressBar).custom_minimum_size.x = 215 if t else 290
+	for k: String in ["fatigue", "food"]:
+		(bars[k][0] as ProgressBar).custom_minimum_size.x = 160 if t else 220
 
 
 func note(text: String) -> void:
 	var l: Label = UiKit.label(text, 23, UiKit.INK, UiKit.bold(), true)
 	log_box.add_child(l)
-	if log_box.get_child_count() > 6:
+	if log_box.get_child_count() > (4 if Settings.touch else 6):
 		log_box.get_child(0).free()
 	var tw: Tween = l.create_tween()
 	tw.tween_interval(3.6)
@@ -164,7 +183,7 @@ func refresh(stage: Stage) -> void:
 	_bar("food", s["food"], 100.0)
 	var w: Dictionary = Game.equipped()
 	weapon.text = "武器　空手" if w.is_empty() else "武器　%s　耐久 %d" % [Game.weapon_name(w), w["durability"]]
-	potion.text = "藥水　%d（%s）%s" % [s["potions"], Controls.key_name("potion"), "　舉盾中" if stage.player.shield else ""]
+	potion.text = "藥水　%d%s%s" % [s["potions"], "" if Settings.touch else "（%s）" % Controls.key_name("potion"), "　舉盾中" if stage.player.shield else ""]
 	log_box.visible = not dialog.visible
 	var b: Variant = stage.boss
 	boss_box.visible = b != null and is_instance_valid(b) and not b.dead and b.state != "idle" and not dialog.visible
@@ -181,7 +200,7 @@ func _bar(k: String, v: float, m: float) -> void:
 
 
 func set_prompt(text: String) -> void:
-	prompt.visible = text != "" and not dialog.visible
+	prompt.visible = text != "" and not dialog.visible and not Settings.touch      # 觸控時改由右下的按鈕顯示
 	prompt_l.text = "%s　%s" % [Controls.key_name("interact"), text]
 
 
@@ -207,6 +226,7 @@ func choose(options: Array) -> int:
 		var b: Button = Button.new()
 		b.text = options[i]
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size.y = 72 if Settings.touch else 0
 		b.pressed.connect(func() -> void:
 			picked[0] = i
 			Audio.play("click"))

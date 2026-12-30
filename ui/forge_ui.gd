@@ -21,6 +21,7 @@ var steps_box: HBoxContainer
 var step_labels: Array[Label] = []
 var note_panel: PanelContainer
 var note_title: Label
+var note_head: Label
 var note_body: Label
 var note_swatches: VBoxContainer
 var status_panel: PanelContainer
@@ -142,11 +143,15 @@ func _wrap(l: Label, width: float) -> Label:
 func button(text: String, act: String, primary: bool = false) -> Button:
 	var b: Button = Button.new()
 	b.text = text
+	if Settings.touch:
+		for k: String in ["　空白鍵", "　E", "　M", "　Tab"]:
+			b.text = b.text.trim_suffix(k)
+		b.custom_minimum_size = Vector2(150, 84)
 	b.focus_mode = Control.FOCUS_NONE
 	if act == "strike":
 		b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS  # 按下就算，不等放開，節奏才準
 	b.add_theme_font_override("font", bold)
-	b.add_theme_font_size_override("font_size", 25)
+	b.add_theme_font_size_override("font_size", 28 if Settings.touch else 25)
 	if primary:
 		b.add_theme_stylebox_override("normal", _flat(Color("#b8521d"), 8, 16, Color("#ffb052"), 2))
 		b.add_theme_stylebox_override("hover", _flat(Color("#d2662a"), 8, 16, Color("#ffcf8d"), 2))
@@ -185,11 +190,15 @@ func _build_note() -> void:
 	note_panel = PanelContainer.new()
 	var paper: StyleBoxFlat = _flat(Color("#e6d3ae"), 6, 26, Color("#a98958"), 2)
 	note_panel.add_theme_stylebox_override("panel", paper)
-	_dock(note_panel, Control.SIZE_SHRINK_BEGIN, Control.SIZE_SHRINK_BEGIN, [36, 116, 0, 0])
+	_dock(note_panel, Control.SIZE_SHRINK_BEGIN, Control.SIZE_SHRINK_BEGIN, [36, 100 if Settings.touch else 116, 0, 0])
+	note_panel.gui_input.connect(func(e: InputEvent) -> void:
+		if Settings.touch and e is InputEventMouseButton and e.pressed:
+			fold_note(note_body.visible))
 	var v: VBoxContainer = VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	note_panel.add_child(v)
-	v.add_child(_label("祖父的筆記", 21, Color("#7d5a30"), bold))
+	note_head = _label("祖父的筆記", 21, Color("#7d5a30"), bold)
+	v.add_child(note_head)
 	note_title = _label("", 32, Color("#35200f"), serif)
 	v.add_child(note_title)
 	note_body = _wrap(_label("", 23, Color("#3d2a18")), 350)
@@ -199,10 +208,18 @@ func _build_note() -> void:
 	v.add_child(note_swatches)
 
 
+## 觸控時筆記可以點一下收起，開始操作後也會自動收起，色票會留著
+func fold_note(fold: bool) -> void:
+	if note_body.visible == fold:
+		note_body.visible = not fold
+	note_head.text = "祖父的筆記" + ("" if not Settings.touch else ("　＋ 點開說明" if fold else "　－ 點一下收起"))
+
+
 func set_note(title: String, body: String, colors: Array = []) -> void:
 	note_panel.visible = title != ""
 	note_title.text = title
 	note_body.text = body
+	fold_note(false)
 	for c: Node in note_swatches.get_children():
 		note_swatches.remove_child(c)
 		c.queue_free()
@@ -219,7 +236,7 @@ func set_note(title: String, body: String, colors: Array = []) -> void:
 
 func _build_status() -> void:
 	status_panel = PanelContainer.new()
-	_dock(status_panel, Control.SIZE_SHRINK_END, Control.SIZE_SHRINK_BEGIN, [0, 116, 36, 0])
+	_dock(status_panel, Control.SIZE_SHRINK_END, Control.SIZE_SHRINK_BEGIN, [0, 128 if Settings.touch else 116, 36, 0])
 	var v: VBoxContainer = VBoxContainer.new()
 	v.custom_minimum_size.x = 290
 	v.add_theme_constant_override("separation", 10)
@@ -256,6 +273,12 @@ func _build_status() -> void:
 	v.add_child(swatch)
 	swatch_text = _label("", 21, INK, bold)
 	v.add_child(swatch_text)
+	if Settings.touch:      # 色塊最重要，放到最上面，才不會被下方按鈕擋住
+		for i: int in 3:
+			v.move_child([status["swatch_title"], swatch, swatch_text][i], 1 + i)
+		status["carbon"].visible = false
+		status["purity"].visible = false
+		(status["purity_v"] as Label).get_parent().visible = false
 
 
 func update_status(s: ForgeSession, color: Color, color_name: String, show_swatch: bool) -> void:
@@ -273,7 +296,7 @@ func update_status(s: ForgeSession, color: Color, color_name: String, show_swatc
 
 func _build_bottom() -> void:
 	bottom = PanelContainer.new()
-	_dock(bottom, Control.SIZE_SHRINK_CENTER, Control.SIZE_SHRINK_END)
+	_dock(bottom, Control.SIZE_SHRINK_END if Settings.touch else Control.SIZE_SHRINK_CENTER, Control.SIZE_SHRINK_END, [20, 28, 20, 20] if Settings.touch else [36, 28, 36, 34])
 	bottom_box = VBoxContainer.new()
 	bottom_box.add_theme_constant_override("separation", 16)
 	bottom.add_child(bottom_box)
@@ -304,6 +327,8 @@ func hint(text: String) -> Label:
 ## 按住型按鈕，和空白鍵相同
 func add_hold(h: HBoxContainer, text: String) -> void:
 	hold_button = button(text, "", true)
+	if Settings.touch:
+		hold_button.custom_minimum_size = Vector2(230, 104)
 	h.add_child(hold_button)
 
 
@@ -405,7 +430,7 @@ func show_title(weapons: Dictionary, history: Array) -> void:
 		var w: Dictionary = weapons[id]
 		var b: Button = button("", "", id == "dagger")
 		b.name = "Pick_" + id
-		b.custom_minimum_size = Vector2(390, 150)
+		b.custom_minimum_size = Vector2(340 if Settings.touch else 390, 150)
 		b.pressed.connect(func() -> void:
 			Audio.play("click")
 			weapon_chosen.emit(id))
@@ -510,6 +535,12 @@ func toggle_settings() -> void:
 	v.add_theme_constant_override("separation", 16)
 	p.add_child(v)
 	v.add_child(_label("設定", 44, INK, serif))
+	var hq: CheckButton = CheckButton.new()
+	hq.text = "高畫質（關掉會比較順）"
+	hq.focus_mode = Control.FOCUS_NONE
+	hq.button_pressed = not Settings.low
+	hq.toggled.connect(func(on: bool) -> void: Settings.put("quality", "high" if on else "low"))
+	v.add_child(hq)
 	for a: Array in [["color_label", "用文字標示鋼的顏色"], ["wide_timing", "放寬敲打與研磨判定"], ["shake", "畫面震動"]]:
 		var c: CheckButton = CheckButton.new()
 		c.text = a[1]

@@ -13,6 +13,8 @@ const SPOTS: Dictionary = {
 }
 
 var cam: Camera3D
+var env: Environment
+var moon: DirectionalLight3D
 var steel: Node3D
 var steel_mesh: MeshInstance3D
 var steel_mat: StandardMaterial3D
@@ -55,6 +57,14 @@ func _ready() -> void:
 	add_child(cam)
 	cam.current = true
 	_place_camera(1.0)
+	apply_quality()
+	Settings.changed.connect(apply_quality)
+
+
+func apply_quality() -> void:
+	env.glow_enabled = not Settings.low
+	moon.shadow_enabled = not Settings.low
+	fire_light.shadow_enabled = not Settings.low
 
 
 func _mat(c: Color, rough: float = 0.85, metal: float = 0.0) -> StandardMaterial3D:
@@ -87,6 +97,7 @@ func _cyl(top: float, bottom: float, h: float, seg: int = 14) -> Mesh:
 
 func _build_environment() -> void:
 	var e: Environment = Environment.new()
+	env = e
 	e.background_mode = Environment.BG_COLOR
 	e.background_color = Color("#0b0b12")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -100,7 +111,7 @@ func _build_environment() -> void:
 	var we: WorldEnvironment = WorldEnvironment.new()
 	we.environment = e
 	add_child(we)
-	var moon: DirectionalLight3D = DirectionalLight3D.new()
+	moon = DirectionalLight3D.new()
 	moon.light_color = Color("#8fa6e0")
 	moon.light_energy = 0.4
 	moon.rotation_degrees = Vector3(-48, 28, 0)

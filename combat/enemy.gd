@@ -78,6 +78,7 @@ func _build() -> void:
 			human = Humanoid.create({"outfit": "king", "armor": true, "male": true, "metal": "#3a2f44", "top": "#3a2f44", "bottom": "#241c2c", "glove": "#2a2030", "boot": "#2a2030", "skin": "#e2c6c4", "hair": "#e8e4f0", "style": "long", "hair_len": 0.72, "eye": "#d83a4a", "hat": "horns", "beard": true, "stern": true, "trim": "#d0a050", "cape": "#8a1f3c", "cape_len": 0.95, "scale": s, "wide": 1.14})
 		_:
 			MonsterModel.build(self, c, eye)
+			Kit.blob(self, radius * 1.15)
 	if human:
 		model.add_child(human)
 		if kind != "mage":

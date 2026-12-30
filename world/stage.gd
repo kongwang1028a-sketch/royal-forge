@@ -72,7 +72,6 @@ func _build() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	env.tonemap_white = 1.6
-	env.glow_enabled = true
 	env.glow_intensity = 0.4
 	env.glow_hdr_threshold = 1.0
 	if data.has("fog"):
@@ -132,6 +131,16 @@ func _build() -> void:
 	if not d.is_empty() and d["stage"] == id:
 		_add_drop(d)
 	_light(1.0)
+	apply_quality()
+	Settings.changed.connect(apply_quality)
+
+
+func apply_quality() -> void:
+	sun.shadow_enabled = not Settings.low
+	env.glow_enabled = not Settings.low
+	var we: CPUParticles3D = get_node_or_null("Weather")
+	if we:
+		we.amount = 36 if Settings.low else 90
 
 
 ## 把不會動的佈景合併成少數幾個網格，減少繪製次數（網頁版與手機特別需要）
@@ -160,7 +169,7 @@ func _add_item(it: Dictionary) -> void:
 			var a: Vector3 = it["pos"] + Vector3(2.0, 0, -1.4)
 			Kit.add(self, Kit.cyl(0.3, 0.34, 0.4, 10), Kit.mat(Color("#7a5236")), a + Vector3(0, 0.2, 0))
 			Scenery.anvil(self, a + Vector3(0, 0.4, 0), 0.75)
-			Scenery.crate(self, a + Vector3(0.95, 0, -0.5), 0.9, 0.4)
+			Scenery.crate(self, a + Vector3(0.25, 0, -0.85), 0.9, 0.4)
 			circles.append(Vector3(a.x, a.z, 0.5))
 		"sign":
 			Scenery.sign_post(self, it["pos"])

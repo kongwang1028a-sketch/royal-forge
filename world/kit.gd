@@ -70,6 +70,29 @@ static func add(parent: Node3D, mesh: Mesh, m: Material, pos: Vector3 = Vector3.
 	return i
 
 
+## 腳下的圓影：低畫質沒有即時陰影，用它代替
+static func blob(parent: Node3D, r: float, pos: Vector3 = Vector3.ZERO) -> void:
+	var i: MeshInstance3D = add(parent, _blob_mesh(), blob_mat(), pos + Vector3(0, 0.025, 0), Vector3.ZERO, false)
+	i.scale = Vector3(r, 1, r)
+	i.add_to_group("blob")
+	i.visible = Settings.low
+
+
+static func blob_mat() -> StandardMaterial3D:
+	return mat(Color(0.05, 0.03, 0.09, 0.3))
+
+
+static func _blob_mesh() -> Mesh:
+	if not _meshes.has("blob"):
+		var s: Sculpt = Sculpt.new()
+		var pts: Array = []
+		for i: int in 18:
+			pts.append(Vector3(cos(TAU * i / 18.0), 0, sin(TAU * i / 18.0)))
+		s.poly(pts, Vector3.UP, [Color.WHITE])
+		_meshes["blob"] = s.mesh()
+	return _meshes["blob"]
+
+
 ## 貼地扇形，angle 為全角度（360 為圓）；朝 +Z
 static func fan(radius: float, angle: float, inner: float = 0.0) -> ArrayMesh:
 	var st: SurfaceTool = SurfaceTool.new()
@@ -154,7 +177,7 @@ static func merge(root: Node3D, skip: Array) -> void:
 	var todo: Array[Node] = root.get_children()
 	while not todo.is_empty():
 		var n: Node = todo.pop_back()
-		if n in skip or not n is Node3D or n is CPUParticles3D or not (n as Node3D).visible:
+		if n in skip or not n is Node3D or n is CPUParticles3D or not ((n as Node3D).visible or n.is_in_group("blob")):
 			continue
 		todo.append_array(n.get_children())
 		if not n is MeshInstance3D or (n as MeshInstance3D).mesh == null:
@@ -213,9 +236,13 @@ static func merge(root: Node3D, skip: Array) -> void:
 		out.material_override = key[0]
 		out.cast_shadow = key[1]
 		root.add_child(out)
+		if key[0] == blob_mat():
+			out.add_to_group("blob")
+			out.visible = Settings.low
 	for mi: MeshInstance3D in old:
 		mi.mesh = null
 		mi.visible = false
+		mi.remove_from_group("blob")
 
 
 static func label(p: Node3D, text: String, pos: Vector3, size: int = 40, c: Color = Color.WHITE) -> Label3D:
