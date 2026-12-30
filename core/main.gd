@@ -35,7 +35,12 @@ func _ready() -> void:
 	Game.collapsed.connect(_on_collapse, CONNECT_DEFERRED)
 	Game.bankrupt.connect(_on_bankrupt, CONNECT_DEFERRED)
 	Game.order_completed.connect(func(_a: String, _b: Dictionary, _c: Dictionary) -> void: Audio.play("coin"))
+	if get_tree().current_scene == self and DisplayServer.get_name() != "headless":
+		await Warmup.run(self)
 	show_title()
+	if OS.has_feature("web"):
+		for i: int in 3: await get_tree().process_frame
+		JavaScriptBridge.eval("window.forgeReady&&window.forgeReady()", true)
 
 
 # ---- 標題 ----
