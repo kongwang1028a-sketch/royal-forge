@@ -93,21 +93,47 @@ static func fan(radius: float, angle: float, inner: float = 0.0) -> ArrayMesh:
 	return st.commit()
 
 
+## 和人物一致的卡通材質與描邊
+static func _toon(c: Color) -> StandardMaterial3D:
+	var key: String = "toon" + c.to_html()
+	if not _mats.has(key):
+		var m: StandardMaterial3D = StandardMaterial3D.new()
+		m.albedo_color = c
+		m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+		m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.next_pass = Sculpt.body_mat().next_pass
+		_mats[key] = m
+	return _mats[key]
+
+
 ## 手持武器，握把在原點，朝 +Z
 static func weapon(recipe: String) -> Node3D:
 	var root: Node3D = Node3D.new()
-	var steel: StandardMaterial3D = mat(Color("#c4cad4"), 0.35, 0.35)
-	var wood: StandardMaterial3D = mat(Color("#6b452c"))
-	var brass: StandardMaterial3D = mat(Color("#b58a3e"), 0.4, 0.4)
+	var steel: StandardMaterial3D = _toon(Color("#c9d2e0"))
+	var wood: StandardMaterial3D = _toon(Color("#7b5232"))
+	var brass: StandardMaterial3D = _toon(Color("#d6a94c"))
+	if recipe == "hammer":      # 魔王的大鐵鎚
+		var h: Sculpt = Sculpt.new()
+		h.loft([Vector3(0, 0, -0.35), Vector3(0, 0, 0.95)], [0.034, 0.03], Color("#4a2f3a"), 10)
+		for i: int in 5:
+			h.loft([Vector3(0, 0, -0.3 + i * 0.12), Vector3(0, 0, -0.27 + i * 0.12)], [0.042, 0.042], Color("#c9984a"), 10)
+		h.ball(Vector3(0, 0, 0.95), Vector3(0.17, 0.3, 0.17), Color("#5b5468"), Vector3.ZERO, 0.4, 16)
+		for y: float in [-1.0, 1.0]:
+			h.ball(Vector3(0, 0.27 * y, 0.95), Vector3(0.2, 0.07, 0.2), Color("#c9984a"), Vector3.ZERO, 0.4, 16)
+		h.glow().ball(Vector3(0.165, 0, 0.95), Vector3(0.02, 0.12, 0.06), Color("#ff6a3c"))
+		h.glow().ball(Vector3(-0.165, 0, 0.95), Vector3(0.02, 0.12, 0.06), Color("#ff6a3c"))
+		h.put(root)
+		return root
 	var blade: MeshInstance3D = MeshInstance3D.new()
 	blade.mesh = BladeMesh.build(recipe, 1.0)
 	blade.material_override = steel
 	root.add_child(blade)
 	match recipe:
 		"sword", "dagger":
-			blade.rotation_degrees = Vector3(0, -90, 90)
+			blade.rotation_degrees = Vector3(90, -90, 0)
 			blade.scale = Vector3.ONE * 0.62
-			add(root, box(0.3, 0.06, 0.06), brass, Vector3(0, 0, 0.16))
+			add(root, box(0.06, 0.28, 0.06), brass, Vector3(0, 0, 0.16))
 			add(root, cyl(0.032, 0.036, 0.3, 8), wood, Vector3.ZERO, Vector3(90, 0, 0))
 		"spear":
 			blade.rotation_degrees = Vector3(0, -90, 0)
@@ -121,7 +147,7 @@ static func weapon(recipe: String) -> Node3D:
 			blade.position = Vector3(0, 0.06, 0.78)
 			add(root, cyl(0.032, 0.036, 1.1, 8), wood, Vector3(0, 0, 0.35), Vector3(90, 0, 0))
 		"pickaxe":
-			blade.rotation_degrees = Vector3(90, 0, 90)
+			blade.rotation_degrees = Vector3(0, 0, 90)
 			blade.scale = Vector3.ONE * 0.6
 			blade.position = Vector3(0, -0.45, 0.8)
 			add(root, cyl(0.032, 0.036, 1.1, 8), wood, Vector3(0, 0, 0.35), Vector3(90, 0, 0))

@@ -3,18 +3,18 @@ extends Node
 
 var data: Dictionary = Game.load_json("story")
 const PEOPLE: Dictionary = {
-	"lien": {"name": "莉恩", "color": "#ffcf9a", "hair": "#8a3b22", "style": "tail", "top": "#d8c7a8", "bottom": "#4a3a34", "apron": "#6b4228"},
-	"mother": {"name": "瑪琳", "color": "#f0c0b0", "hair": "#7a5040", "style": "bun", "top": "#9a6a78", "bottom": "#5a4650"},
-	"kai": {"name": "凱爾", "color": "#8fb4f0", "hair": "#d8b868", "style": "short", "top": "#8d98ad", "bottom": "#39425c", "cape": "#2f4f9a"},
-	"ada": {"name": "艾妲", "color": "#f0a05c", "hair": "#35251f", "style": "short", "top": "#6d7a42", "bottom": "#4f3d2c", "cape": "#7a4b28"},
-	"noa": {"name": "諾亞", "color": "#a6dcae", "hair": "#c9d2d6", "style": "messy", "top": "#4f7a70", "bottom": "#37413f", "glasses": true},
-	"sia": {"name": "希雅", "color": "#e8b4e0", "hair": "#e9d9a0", "style": "long", "top": "#6a4a7c", "bottom": "#4b3560", "cape": "#4b3560"},
-	"baro": {"name": "巴洛", "color": "#d9a878", "hair": "#5b5551", "style": "bald", "top": "#6b3f35", "bottom": "#3a3230", "scale": 1.25},
-	"mila": {"name": "米菈", "color": "#cfe4ff", "hair": "#dfe6f2", "style": "long", "top": "#e8e6dc", "bottom": "#b8b4c8"},
-	"messenger": {"name": "信使", "color": "#e0c060", "hair": "#4a3a30", "style": "short", "top": "#a83a3a", "bottom": "#3a2a2a"},
-	"guard": {"name": "衛兵", "color": "#b0b8c8", "hair": "#4a4038", "style": "short", "top": "#7c8496", "bottom": "#3a4050"},
-	"baker": {"name": "麵包店老闆", "color": "#f0d0a0", "hair": "#6a4a3a", "style": "bun", "top": "#e8dcc4", "bottom": "#8a6a4a"},
-	"kid": {"name": "小男孩", "color": "#c8e0a0", "hair": "#6a4028", "style": "messy", "top": "#c86a4a", "bottom": "#4a5a7a", "scale": 0.7},
+	"lien": {"name": "莉恩", "color": "#ffcf9a", "hair": "#c4472a", "style": "tail", "eye": "#3f9a6a", "top": "#f3e7cf", "bottom": "#5a4238", "skirt": "#7c4536", "outfit": "smith", "apron": "#8f5530", "trim": "#e0562f", "glove": "#6a4228", "boot": "#5a3826", "hat": "goggles", "ribbon": "#f2b23e"},
+	"mother": {"name": "瑪琳", "color": "#f0c0b0", "hair": "#8a5238", "style": "bun", "eye": "#6a8a4a", "top": "#a8657a", "bottom": "#7a4a5e", "outfit": "dress", "trim": "#e2c08a", "shawl": "#d9a3a8"},
+	"kai": {"name": "凱爾", "color": "#8fb4f0", "hair": "#e6c062", "style": "short", "eye": "#3f78c8", "male": true, "top": "#3c4f86", "bottom": "#2f3a58", "outfit": "knight", "armor": true, "metal": "#b9c4d6", "trim": "#e0bb5c", "cape": "#2f56a8", "glove": "#59647a", "boot": "#59647a"},
+	"ada": {"name": "艾妲", "color": "#f0a05c", "hair": "#4a2c22", "style": "braid", "eye": "#d08a2a", "skin": "#e0ab84", "top": "#74863f", "sleeve": "#8f9a55", "bottom": "#5d4632", "outfit": "hunter", "trim": "#c8563a", "glove": "#6a4630", "boot": "#6a4630", "hat": "bandana"},
+	"noa": {"name": "諾亞", "color": "#a6dcae", "hair": "#cfd8dc", "style": "messy", "eye": "#3aa08a", "male": true, "top": "#3f7a6c", "bottom": "#4a4238", "outfit": "coat", "trim": "#d8a94a", "hat": "glasses", "boot": "#5a4030"},
+	"sia": {"name": "希雅", "color": "#e8b4e0", "hair": "#f0dc98", "style": "long", "eye": "#7a5ad0", "top": "#8a5ca8", "bottom": "#6a4488", "outfit": "noble", "trim": "#f0cd6e", "hat": "tiara", "boot": "#f0e0f0"},
+	"baro": {"name": "巴洛", "color": "#d9a878", "hair": "#6e5a4c", "style": "bald", "beard": true, "scar": true, "eye": "#6a5038", "male": true, "skin": "#d9a27a", "wide": 1.35, "top": "#7a3f34", "bottom": "#4a3a34", "outfit": "fighter", "trim": "#8d6f50", "boot": "#4a3020", "scale": 1.18},
+	"mila": {"name": "米菈", "color": "#cfe4ff", "hair": "#b8d4ee", "style": "long", "hair_len": 0.42, "eye": "#5a8ad8", "top": "#f7f4ee", "bottom": "#d8d4e4", "outfit": "robe", "trim": "#dcb95e", "sash": "#5f86c4", "hat": "veil"},
+	"messenger": {"name": "信使", "color": "#e0c060", "hair": "#5a3c2a", "style": "short", "eye": "#6a4a2a", "male": true, "top": "#b03c3a", "bottom": "#e8dcc4", "outfit": "messenger", "trim": "#e8c25a", "hat": "feather"},
+	"guard": {"name": "衛兵", "color": "#b0b8c8", "hair": "#5a4636", "style": "short", "eye": "#4a6a8a", "male": true, "top": "#6a7288", "bottom": "#3f4658", "outfit": "guard", "armor": true, "metal": "#9aa4b4", "trim": "#b08a4a", "cape": "#8a3a34", "cape_len": 0.45, "hat": "kettle", "boot": "#4a4038"},
+	"baker": {"name": "麵包店老闆", "color": "#f0d0a0", "hair": "#a8683c", "style": "bun", "eye": "#7a5a2a", "top": "#f0b878", "bottom": "#a8704a", "outfit": "baker", "trim": "#c8563a", "hat": "chef"},
+	"kid": {"name": "小男孩", "color": "#c8e0a0", "hair": "#8a5230", "style": "messy", "eye": "#5a8a3a", "male": true, "top": "#e8c45a", "bottom": "#4a6a9a", "outfit": "kid", "trim": "#4a6a9a", "scale": 0.72},
 }
 const EXTRA_COLOR: Dictionary = {"魔王": "#d070e0", "黑鐵將軍": "#b0a0c0", "勇者甲": "#cccccc", "勇者乙": "#cccccc", "勇者丙": "#cccccc"}
 

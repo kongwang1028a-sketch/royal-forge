@@ -23,6 +23,7 @@ var mercy: float = 0.0     # 受擊後短暫無敵，避免被連續打到動不
 var drank: bool = false
 var step_t: float = 0.0
 var running: bool = false
+var lit: bool = false
 
 
 func _init() -> void:
@@ -74,6 +75,9 @@ func update(dt: float, move: Vector3, want_run: bool) -> void:
 	time += dt
 	mercy -= dt
 	flash = maxf(0.0, flash - dt * 4.0)
+	if (flash > 0.55) != lit:
+		lit = flash > 0.55
+		h.set_flash(lit)
 	knock(dt)
 	regen_wait -= dt
 	if regen_wait <= 0.0:

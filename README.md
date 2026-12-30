@@ -36,7 +36,7 @@
 - `core/game.gd`：全部遊戲狀態與規則（時間、經濟、訂單、存檔），不碰畫面
 - `core/main.gd`：流程、互動、選單；`core/controls.gd`：按鍵；`core/audio.gd`：聲音
 - `story/story.gd`：劇情觸發、目標文字、人物出現位置
-- `world/`：地點、人物模型、佈景；`combat/`：玩家、敵人、同伴
+- `world/`：地點、人物模型（`humanoid.gd`，造型工具在 `sculpt.gd`）、佈景；魔物造型在 `combat/monster_model.gd`；`combat/`：玩家、敵人、同伴
 - `forge/`：鍛造；`ui/`：介面
 
 ## 測試

@@ -24,6 +24,11 @@ var slow_t: float = 0.0
 var model: Node3D
 var human: Humanoid
 var parts: Dictionary = {}
+var meshes: Array[MeshInstance3D] = []
+var _lit: bool = false
+var stuck_t: float = 0.0       # 被障礙擋住時，繞路的剩餘時間
+var stuck_side: float = 1.0
+var round_t: float = 0.0
 var anim: float = 0.0
 var bar: Node3D
 var bar_fill: MeshInstance3D
@@ -55,82 +60,31 @@ func _build() -> void:
 	var s: float = float(data.get("scale", 1.0))
 	model = Node3D.new()
 	add_child(model)
-	var eye: StandardMaterial3D = Kit.mat(Color("#ff5a3c") if mult > 1.0 or boss else Color("#ffe08a"), 1, 0, 1.2)
-	var m: StandardMaterial3D = Kit.mat(c)
-	match String(data["model"]):
-		"slime":
-			Kit.add(model, Kit.ball(0.6, 14), m, Vector3(0, 0.45, 0))
-			Kit.add(model, Kit.ball(0.22, 10), Kit.mat(c.lightened(0.35)), Vector3(-0.18, 0.8, 0.12))
-			for x: float in [-0.18, 0.18]:
-				Kit.add(model, Kit.box(0.09, 0.15, 0.05), Kit.mat(Color("#1f2a26")), Vector3(x, 0.5, 0.57))
-		"wolf":
-			model.scale = Vector3.ONE * s
-			Kit.add(model, Kit.box(0.5, 0.5, 1.1), m, Vector3(0, 0.75, -0.05))
-			Kit.add(model, Kit.box(0.6, 0.56, 0.5), Kit.mat(c.darkened(0.15)), Vector3(0, 0.85, 0.35))
-			var hd: Node3D = Node3D.new()
-			hd.position = Vector3(0, 1.0, 0.65)
-			model.add_child(hd)
-			parts["head"] = hd
-			Kit.add(hd, Kit.box(0.42, 0.4, 0.42), m, Vector3(0, 0.05, 0.1))
-			Kit.add(hd, Kit.box(0.24, 0.2, 0.34), Kit.mat(c.darkened(0.2)), Vector3(0, -0.04, 0.42))
-			for x: float in [-1.0, 1.0]:
-				Kit.add(hd, Kit.box(0.07, 0.07, 0.04), eye, Vector3(0.13 * x, 0.12, 0.32))
-				Kit.add(hd, Kit.cyl(0.0, 0.06, 0.42, 6), Kit.mat(Color("#e8dcc4")), Vector3(0.15 * x, 0.38, 0.12), Vector3(28, 0, -12 * x))
-			for i: int in 4:
-				var leg: Node3D = Node3D.new()
-				leg.position = Vector3(0.19 * (1 if i % 2 == 0 else -1), 0.6, 0.38 if i < 2 else -0.45)
-				model.add_child(leg)
-				Kit.add(leg, Kit.box(0.14, 0.6, 0.16), Kit.mat(c.darkened(0.25)), Vector3(0, -0.3, 0))
-				parts["leg%d" % i] = leg
-			Kit.add(model, Kit.cyl(0.03, 0.13, 0.7, 6), m, Vector3(0, 0.95, -0.85), Vector3(-60, 0, 0))
-		"rock":
-			Kit.add(model, Kit.box(1.5, 0.8, 1.7), m, Vector3(0, 0.6, 0), Vector3(0, 0, 0))
-			Kit.add(model, Kit.box(1.15, 0.5, 1.3), Kit.mat(c.lightened(0.1)), Vector3(0, 1.1, -0.1), Vector3(0, 12, 0))
-			Kit.add(model, Kit.box(0.9, 0.5, 0.2), Kit.mat(Color("#d08a6a")), Vector3(0, 0.6, -0.85))
-			Kit.add(model, Kit.box(0.7, 0.4, 0.4), Kit.mat(c.darkened(0.3)), Vector3(0, 0.45, 0.95))
-			for x: float in [-1.0, 1.0]:
-				Kit.add(model, Kit.box(0.1, 0.1, 0.05), eye, Vector3(0.2 * x, 0.55, 1.16))
-				for z: float in [-0.5, 0.0, 0.5]:
-					Kit.add(model, Kit.box(0.5, 0.14, 0.14), Kit.mat(c.darkened(0.3)), Vector3(0.9 * x, 0.2, z), Vector3(0, 0, -28 * x))
-		"golem":
-			for x: float in [-1.0, 1.0]:
-				Kit.add(model, Kit.box(0.8, 1.2, 0.9), Kit.mat(c.darkened(0.2)), Vector3(0.65 * x, 0.6, 0))
-				var arm: Node3D = Node3D.new()
-				arm.position = Vector3(1.6 * x, 3.0, 0)
-				model.add_child(arm)
-				parts["arm%d" % int(x)] = arm
-				Kit.add(arm, Kit.box(0.75, 1.5, 0.8), m, Vector3(0.15 * x, -0.6, 0))
-				Kit.add(arm, Kit.box(1.0, 1.0, 1.05), Kit.mat(c.darkened(0.1)), Vector3(0.2 * x, -1.75, 0))
-			Kit.add(model, Kit.box(2.5, 1.9, 1.6), m, Vector3(0, 2.2, 0))
-			Kit.add(model, Kit.box(0.9, 0.7, 0.9), Kit.mat(c.darkened(0.1)), Vector3(0, 3.45, 0.15))
-			for x: float in [-0.2, 0.2]:
-				Kit.add(model, Kit.box(0.16, 0.12, 0.05), eye, Vector3(x, 3.5, 0.62))
-			core_mat = StandardMaterial3D.new()
-			core_mat.albedo_color = Color("#3a1a10")
-			core_mat.emission_enabled = true
-			core_mat.emission = Color("#ff7a24")
-			Kit.add(model, Kit.box(0.95, 0.95, 0.2), core_mat, Vector3(0, 2.3, 0.8), Vector3(0, 0, 45))
-		"treant":
-			Kit.add(model, Kit.cyl(0.8, 1.5, 3.6, 9), m, Vector3(0, 1.8, 0))
-			for i: int in 7:
-				Kit.add(model, Kit.cyl(0.05, 0.28, 2.6, 6), Kit.mat(c.darkened(0.1)), Vector3(0.9 * cos(i * 0.9), 3.9, 0.9 * sin(i * 0.9)), Vector3(38 * sin(i * 0.9), 0, -38 * cos(i * 0.9)))
-				Kit.add(model, Kit.cyl(0.08, 0.3, 1.8, 6), Kit.mat(c.darkened(0.2)), Vector3(1.5 * cos(i * 0.9), 0.25, 1.5 * sin(i * 0.9)), Vector3(-76 * sin(i * 0.9), 0, 76 * cos(i * 0.9)))
-			for x: float in [-0.4, 0.4]:
-				Kit.add(model, Kit.box(0.34, 0.2, 0.12), eye, Vector3(x, 2.3, 1.08), Vector3(0, 0, -16 * signf(x)))
-			Kit.add(model, Kit.box(0.8, 0.22, 0.12), Kit.mat(Color("#1a1210")), Vector3(0, 1.6, 1.2))
-		"knight", "mage", "king":
-			var hex: String = "#" + c.to_html(false)
-			var d: Dictionary = {"top": hex, "bottom": "#2a2430", "skin": "#3a3038", "helmet": true, "scale": s}
-			if data["model"] == "mage":
-				d = {"top": hex, "bottom": hex, "skin": "#" + c.lightened(0.2).to_html(false), "hair": "#" + c.darkened(0.3).to_html(false), "style": "messy", "cape": hex, "scale": 0.95}
-			elif data["model"] == "king":
-				d = {"top": "#3a2240", "bottom": "#241628", "skin": "#c8a8a0", "hair": "#d8d4dc", "style": "long", "cape": "#7a1f3a", "horns": true, "scale": s}
+	var eye: Color = Color("#ff5a3c") if mult > 1.0 or boss else Color("#ffd866")
+	var hex: String = "#" + c.to_html(false)
+	var kind: String = data["model"]
+	match kind:
+		"mage":
+			var el: String = {"mosskin": "moss", "frostling": "ice", "emberling": "fire"}[id]
+			human = Humanoid.create({"outfit": "wraith", "element": el, "top": hex, "sleeve": hex, "bottom": hex, "glove": "#" + c.darkened(0.45).to_html(false), "boot": hex, "skin": "#" + c.darkened(0.5).to_html(false), "eye": "#" + eye.to_html(false), "trim": {"moss": "#d8f07a", "ice": "#bfeaff", "fire": "#ffd25a"}[el], "scale": 1.02})
+		"knight":
+			var d: Dictionary = {"outfit": "knight", "armor": true, "male": true, "helm": "full", "metal": hex, "top": hex, "bottom": "#2a2430", "glove": "#2f2a34", "boot": "#2f2a34", "trim": "#a8844a", "cape": "#6e2430", "plume": "#a8303a", "eye": "#" + eye.to_html(false), "scale": s, "wide": 1.08}
+			if boss:
+				d.merge({"spikes": true, "cape": "#4a1626", "trim": "#d0a050", "cape_len": 0.92, "wide": 1.18}, true)
+			else:
+				d.erase("cape")
 			human = Humanoid.create(d)
-			model.add_child(human)
-			if data["model"] != "mage":
-				human.hold("axe" if data["model"] == "king" else "sword")
+		"king":
+			human = Humanoid.create({"outfit": "king", "armor": true, "male": true, "metal": "#3a2f44", "top": "#3a2f44", "bottom": "#241c2c", "glove": "#2a2030", "boot": "#2a2030", "skin": "#e2c6c4", "hair": "#e8e4f0", "style": "long", "hair_len": 0.72, "eye": "#d83a4a", "hat": "horns", "beard": true, "stern": true, "trim": "#d0a050", "cape": "#8a1f3c", "cape_len": 0.95, "scale": s, "wide": 1.14})
+		_:
+			MonsterModel.build(self, c, eye)
+	if human:
+		model.add_child(human)
+		if kind != "mage":
+			human.hold("hammer" if kind == "king" else "sword")
+		meshes.append_array(human.parts)
 	bar = Node3D.new()
-	bar.position.y = {"slime": 1.5, "wolf": 1.9 * s, "rock": 2.0, "golem": 4.6, "treant": 5.2}.get(data["model"], 2.0 * s + 0.2)
+	bar.position.y = {"slime": 1.5, "wolf": 1.9 * s, "rock": 2.0, "golem": 5.0, "treant": 5.6}.get(data["model"], 2.0 * s + 0.2)
 	bar.visible = false
 	add_child(bar)
 	if not boss:
@@ -187,8 +141,9 @@ func update(dt: float) -> void:
 				_go("chase")
 		"dead":
 			if id == "king":      # 魔王倒下後還要說話，不會消失
-				human.mode = "hurt"
+				human.mode = "kneel"
 				human.animate(dt)
+				_flash()
 				return
 			model.scale = model.scale.lerp(Vector3(1.2, 0.02, 1.2) * maxf(model.scale.x, 0.5), dt * 4.0)
 			if time > 1.0:
@@ -206,6 +161,44 @@ func wake() -> void:
 				e.wake()
 
 
+## 朝目標走。前方不通時，挑偏離最小又走得通的方向，並沿同一側繞完，避免卡在石頭後面
+func _walk(dir: Vector3, sp: float, dt: float) -> void:
+	stuck_t -= dt
+	round_t = round_t + sp * dt if stuck_t > 0.0 else 0.0
+	if round_t > 9.0:      # 繞太遠，換另一側
+		round_t = 0.0
+		stuck_side = -stuck_side
+	if not _open(dir):
+		if stuck_t <= 0.0:      # 剛碰到障礙：選比較順的一側
+			stuck_side = 1.0
+			for a: float in [0.4, 0.8, 1.2, 1.6, 2.0]:
+				if _open(dir.rotated(Vector3.UP, a)):
+					break
+				if _open(dir.rotated(Vector3.UP, -a)):
+					stuck_side = -1.0
+					break
+		stuck_t = 1.2
+		var found: bool = false
+		for i: int in 8:
+			var t: Vector3 = dir.rotated(Vector3.UP, stuck_side * 0.35 * (i + 1))
+			if _open(t):
+				dir = t
+				found = true
+				break
+		if not found:
+			stuck_side = -stuck_side
+	shift(dir * sp * dt)
+
+
+## 往這個方向走一小步會不會撞到東西
+func _open(dir: Vector3) -> bool:
+	for l: float in [0.35, 0.8]:
+		var p: Vector3 = position + dir * l
+		if stage.resolve(p, radius).distance_squared_to(p) > 0.0025:
+			return false
+	return true
+
+
 func _attacks() -> Array:
 	return data["attacks"] + (data.get("phase2", []) if phase2 else [])
 
@@ -213,7 +206,7 @@ func _attacks() -> Array:
 func _chase(dt: float, d: Vector3, dist: float, sp: float) -> void:
 	if stage.player.dead or (not boss and position.distance_to(home) > 24.0):
 		if position.distance_to(home) > 1.0:
-			shift(flat_to(home).normalized() * sp * dt)
+			_walk(flat_to(home).normalized(), sp, dt)
 			face(flat_to(home), dt)
 		else:
 			alert = false
@@ -235,7 +228,7 @@ func _chase(dt: float, d: Vector3, dist: float, sp: float) -> void:
 	if keep > 0.0 and dist < keep - 1.0:
 		shift(-d.normalized() * sp * 0.7 * dt)
 	elif dist > maxf(keep, radius + 1.0):
-		shift(d.normalized() * sp * dt)
+		_walk(d.normalized(), sp, dt)
 
 
 func begin(a: Dictionary) -> void:
@@ -412,15 +405,42 @@ func _pose(dt: float) -> void:
 		model.rotation.x = lerpf(model.rotation.x, tilt if data["model"] != "golem" else tilt * 0.5, k)
 	if data["model"] == "slime":
 		model.scale = model.scale.lerp(Vector3(1.0 / sqrt(sq), sq + 0.05 * sin(anim * 5.0), 1.0 / sqrt(sq)), k)
+	var moving: bool = state in ["chase", "flee"] or state == "idle" and wander != Vector3.ZERO
+	var rate: float = 11.0 if state != "idle" else 6.0
 	for i: int in 4:
 		if parts.has("leg%d" % i):
-			parts["leg%d" % i].rotation.x = 0.7 * sin(anim * 11.0 + (PI if i in [1, 2] else 0.0)) if state in ["chase", "flee"] else 0.0
-	for s: int in [-1, 1]:
-		if parts.has("arm%d" % s):
-			var a: float = -2.6 * w if state == "wind" else (-0.7 if state == "active" else 0.15 * sin(anim * 3.0 + s))
-			parts["arm%d" % s].rotation.x = lerpf(parts["arm%d" % s].rotation.x, a, k)
+			var ph: float = anim * rate + (PI if i in [1, 2] else 0.0)
+			var want: float = 0.62 * sin(ph) if moving else (-0.5 if i < 2 and state == "active" else 0.0)
+			var bend: float = (maxf(0.0, cos(ph)) * 0.9 if moving else 0.0) * (1.0 if i < 2 else -0.8)
+			parts["leg%d" % i].rotation.x = lerpf(parts["leg%d" % i].rotation.x, want, k)
+			parts["shin%d" % i].rotation.x = lerpf(parts["shin%d" % i].rotation.x, bend, k)
+	for i: int in 6:
+		if parts.has("bug%d" % i):
+			var ph: float = anim * 12.0 + i * 2.1
+			parts["bug%d" % i].rotation = Vector3(0, 0.35 * sin(ph), 0.2 * maxf(0.0, cos(ph)) * (1 if i % 2 == 0 else -1)) if moving else Vector3.ZERO
+	if parts.has("tail"):
+		parts["tail"].rotation = Vector3(0.12 * sin(anim * 3.0), 0.45 * sin(anim * (7.0 if moving else 2.5)), 0)
+	if parts.has("jaw"):
+		parts["jaw"].rotation.x = lerpf(parts["jaw"].rotation.x, 0.65 if state in ["wind", "active", "stagger"] else 0.08, k)
+	if parts.has("head"):
+		var hx: float = {"wind": -0.3, "active": 0.35, "stagger": 0.5}.get(state, 0.06 * sin(anim * 2.2))
+		parts["head"].rotation.x = lerpf(parts["head"].rotation.x, hx, k)
+	for x: int in [-1, 1]:
+		if parts.has("arm%d" % x):
+			var a: float = -2.4 * w if state == "wind" else (-0.7 if state == "active" else 0.15 * sin(anim * 3.0 + x))
+			parts["arm%d" % x].rotation.x = lerpf(parts["arm%d" % x].rotation.x, a, k)
 	if core_mat:
 		core_mat.emission_energy_multiplier = (1.6 if phase2 else 0.5) + 0.3 * sin(anim * 5.0)
 	if data["model"] != "slime":
 		var base: float = float(data.get("scale", 1.0)) if data["model"] == "wolf" else 1.0
-		model.scale = Vector3.ONE * base * (1.0 + 0.09 * flash)
+		model.scale = Vector3.ONE * base * (1.0 + 0.05 * flash)
+	_flash()
+
+
+## 受擊時全身閃白
+func _flash() -> void:
+	var on: bool = flash > 0.55
+	if on != _lit:
+		_lit = on
+		for m: MeshInstance3D in meshes:
+			m.material_overlay = Sculpt.flash_mat() if on else null
