@@ -12,7 +12,9 @@ static func mat(c: Color, rough: float = 0.9, metal: float = 0.0, glow: float = 
 		var m: StandardMaterial3D = StandardMaterial3D.new()
 		m.albedo_color = c
 		m.roughness = rough
-		m.metallic = metal
+		m.metallic = 0.0 if glow <= 0.0 else metal
+		m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+		m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 		if c.a < 1.0:
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -21,48 +23,39 @@ static func mat(c: Color, rough: float = 0.9, metal: float = 0.0, glow: float = 
 			m.emission_enabled = true
 			m.emission = c
 			m.emission_energy_multiplier = glow
+		elif c.a >= 1.0:
+			Sculpt.outline(m, 0.014)
 		_mats[key] = m
 	return _mats[key]
 
 
+## 圓角方塊
 static func box(x: float, y: float, z: float) -> Mesh:
 	var key: String = "b%.3f_%.3f_%.3f" % [x, y, z]
 	if not _meshes.has(key):
-		var b: BoxMesh = BoxMesh.new()
-		b.size = Vector3(x, y, z)
-		_meshes[key] = b
+		var s: Sculpt = Sculpt.new()
+		s.rbox(Vector3.ZERO, Vector3(x, y, z), Color.WHITE)
+		_meshes[key] = s.mesh()
 	return _meshes[key]
 
 
 static func cyl(top: float, bottom: float, h: float, seg: int = 10) -> Mesh:
 	var key: String = "c%.3f_%.3f_%.3f_%d" % [top, bottom, h, seg]
 	if not _meshes.has(key):
-		var c: CylinderMesh = CylinderMesh.new()
-		c.top_radius = top
-		c.bottom_radius = bottom
-		c.height = h
-		c.radial_segments = seg
-		c.rings = 1
-		_meshes[key] = c
+		var s: Sculpt = Sculpt.new()
+		var b: float = minf(0.04, h * 0.2)
+		s.loft([Vector3(0, -h / 2, 0), Vector3(0, -h / 2 + b, 0), Vector3(0, h / 2 - b, 0), Vector3(0, h / 2, 0)], [maxf(0.002, bottom - b * 0.7), bottom, maxf(0.003, top), maxf(0.002, top - b * 0.7)], Color.WHITE, seg, seg < 6)
+		_meshes[key] = s.mesh()
 	return _meshes[key]
 
 
 static func ball(r: float, seg: int = 12) -> Mesh:
 	var key: String = "s%.3f_%d" % [r, seg]
 	if not _meshes.has(key):
-		var s: SphereMesh = SphereMesh.new()
-		s.radius = r
-		s.height = r * 2.0
-		s.radial_segments = seg
-		s.rings = seg / 2
-		_meshes[key] = s
+		var s: Sculpt = Sculpt.new()
+		s.ball(Vector3.ZERO, Vector3(r, r, r), Color.WHITE, Vector3.ZERO, 1.0, seg)
+		_meshes[key] = s.mesh()
 	return _meshes[key]
-
-
-static func prism(x: float, y: float, z: float) -> Mesh:
-	var p: PrismMesh = PrismMesh.new()
-	p.size = Vector3(x, y, z)
-	return p
 
 
 static func add(parent: Node3D, mesh: Mesh, m: Material, pos: Vector3 = Vector3.ZERO, rot: Vector3 = Vector3.ZERO, shadow: bool = true) -> MeshInstance3D:
@@ -102,7 +95,7 @@ static func _toon(c: Color) -> StandardMaterial3D:
 		m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
 		m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		m.next_pass = Sculpt.body_mat().next_pass
+		Sculpt.outline(m, 0.011)
 		_mats[key] = m
 	return _mats[key]
 
@@ -154,54 +147,75 @@ static func weapon(recipe: String) -> Node3D:
 	return root
 
 
-# ---- 佈景 ----
-static func tree(p: Node3D, pos: Vector3, s: float, kind: String) -> Node3D:
-	var n: Node3D = Node3D.new()
-	n.position = pos
-	n.scale = Vector3.ONE * s
-	n.rotation.y = pos.x * 3.1
-	p.add_child(n)
-	match kind:
-		"pine", "snowpine":
-			var g: Color = Color("#355c45") if kind == "pine" else Color("#c9dbe6")
-			add(n, cyl(0.14, 0.2, 1.0, 7), mat(Color("#5a3d2a")), Vector3(0, 0.5, 0))
-			for i: int in 3:
-				add(n, cyl(0.02, 1.15 - i * 0.28, 1.1, 8), mat(g.lightened(i * 0.06)), Vector3(0, 1.35 + i * 0.68, 0))
-		"dead":
-			add(n, cyl(0.07, 0.2, 2.4, 6), mat(Color("#3d332c")), Vector3(0, 1.2, 0))
-			for i: int in 3:
-				add(n, cyl(0.02, 0.06, 1.1, 5), mat(Color("#3d332c")), Vector3(0.32 * cos(i * 2.1), 1.7 + i * 0.25, 0.32 * sin(i * 2.1)), Vector3(48 * sin(i * 2.1), 0, -48 * cos(i * 2.1)))
-		"swamp":
-			add(n, cyl(0.12, 0.34, 1.6, 7), mat(Color("#43392c")), Vector3(0, 0.8, 0))
-			add(n, ball(1.0, 8), mat(Color("#4b5f33")), Vector3(0, 2.0, 0))
-			add(n, ball(0.7, 8), mat(Color("#5a6e3a")), Vector3(0.6, 1.6, 0.2))
-		_:
-			add(n, cyl(0.13, 0.2, 1.3, 7), mat(Color("#614330")), Vector3(0, 0.65, 0))
-			add(n, ball(0.95, 8), mat(Color("#56794a")), Vector3(0, 1.95, 0))
-			add(n, ball(0.7, 8), mat(Color("#658a52")), Vector3(0.5, 2.35, 0.1))
-	return n
-
-
-static func rock(p: Node3D, pos: Vector3, s: float, c: Color) -> void:
-	add(p, box(1, 0.8, 0.9), mat(c), pos + Vector3(0, 0.25 * s, 0), Vector3(pos.x * 31, pos.z * 47, 14)).scale = Vector3.ONE * s
-	add(p, box(0.6, 0.5, 0.6), mat(c.darkened(0.12)), pos + Vector3(0.55 * s, 0.14 * s, 0.2 * s), Vector3(10, pos.x * 60, 8)).scale = Vector3.ONE * s
-
-
-static func house(p: Node3D, pos: Vector3, w: float, d: float, h: float, wall: Color, roof: Color, sign_: String = "") -> void:
-	var n: Node3D = Node3D.new()
-	n.position = pos
-	p.add_child(n)
-	add(n, box(w, h, d), mat(wall), Vector3(0, h / 2.0, 0))
-	add(n, box(w + 0.1, 0.35, d + 0.1), mat(Color("#7d7670")), Vector3(0, 0.17, 0))
-	for x: float in [-w / 2.0, 0.0, w / 2.0]:
-		add(n, box(0.16, h, 0.12), mat(Color("#4d3324")), Vector3(x, h / 2.0, d / 2.0 + 0.02))
-	add(n, box(w, 0.16, 0.12), mat(Color("#4d3324")), Vector3(0, h - 0.1, d / 2.0 + 0.02))
-	add(n, prism(d + 0.9, h * 0.62, w + 0.7), mat(roof), Vector3(0, h * 1.31, 0), Vector3(0, 90, 0))
-	add(n, box(1.0, 1.7, 0.1), mat(Color("#5c3a24")), Vector3(-w * 0.25, 0.85, d / 2.0 + 0.06))
-	for k: int in (2 if w > 5.5 else 1):
-		add(n, box(0.85, 0.8, 0.1), mat(Color("#ffcf7d"), 0.9, 0.0, 0.75), Vector3(w * (0.25 - 0.0) - k * 1.15 + (0.3 if w > 5.5 else 0.0), 1.45, d / 2.0 + 0.06))
-	if sign_ != "":
-		label(n, sign_, Vector3(-w * 0.25, 2.25, d / 2.0 + 0.35), 42, Color("#ffe6bd"))
+## 把 root 底下不會動的網格合併：一般顏色全部併成一個頂點上色網格，發光與半透明依材質分開
+static func merge(root: Node3D, skip: Array) -> void:
+	var tools: Dictionary = {}
+	var old: Array[MeshInstance3D] = []
+	var todo: Array[Node] = root.get_children()
+	while not todo.is_empty():
+		var n: Node = todo.pop_back()
+		if n in skip or not n is Node3D or n is CPUParticles3D or not (n as Node3D).visible:
+			continue
+		todo.append_array(n.get_children())
+		if not n is MeshInstance3D or (n as MeshInstance3D).mesh == null:
+			continue
+		var mi: MeshInstance3D = n
+		var tr: Transform3D = mi.transform
+		var p: Node = mi.get_parent()
+		while p != root:
+			tr = (p as Node3D).transform * tr
+			p = p.get_parent()
+		var nb: Transform3D = Transform3D(tr.basis.inverse().transposed(), Vector3.ZERO)
+		for q: int in mi.mesh.get_surface_count():
+			var arr: Array = (mi.mesh.get_meta("arr") as Array)[q] if mi.mesh.has_meta("arr") else mi.mesh.surface_get_arrays(q)
+			var m: StandardMaterial3D = mi.material_override if mi.material_override else mi.mesh.surface_get_material(q)
+			var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var col: PackedColorArray = PackedColorArray()
+			var plain: bool = not m.emission_enabled and m.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and m.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED
+			if m.vertex_color_use_as_albedo and arr[Mesh.ARRAY_COLOR] != null:
+				col = arr[Mesh.ARRAY_COLOR]
+			else:
+				col.resize(v.size())
+				col.fill(m.albedo_color if plain else Color.WHITE)
+			var key: Array = [(Sculpt.scene_mat() if mi.cast_shadow else Sculpt.flat_mat()) if plain else m, mi.cast_shadow]
+			if not tools.has(key):
+				tools[key] = [PackedVector3Array(), PackedVector3Array(), PackedColorArray(), PackedInt32Array()]
+			var t: Array = tools[key]
+			var av: PackedVector3Array = t[0]
+			var an: PackedVector3Array = t[1]
+			var ac: PackedColorArray = t[2]
+			var ai: PackedInt32Array = t[3]
+			t.fill(null)      # 放掉舊的參照，附加時就不必整份複製
+			var base: int = av.size()
+			av.append_array(tr * v)
+			an.append_array(nb * (arr[Mesh.ARRAY_NORMAL] as PackedVector3Array))
+			ac.append_array(col)
+			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array(range(v.size()))
+			if base > 0:
+				idx = idx.duplicate()
+				for i: int in idx.size():
+					idx[i] += base
+			ai.append_array(idx)
+			tools[key] = [av, an, ac, ai]
+		old.append(mi)
+	for key: Array in tools:
+		var t: Array = tools[key]
+		var arr: Array = []
+		arr.resize(Mesh.ARRAY_MAX)
+		arr[Mesh.ARRAY_VERTEX] = t[0]
+		arr[Mesh.ARRAY_NORMAL] = t[1]
+		arr[Mesh.ARRAY_COLOR] = t[2]
+		arr[Mesh.ARRAY_INDEX] = t[3]
+		var am: ArrayMesh = ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		var out: MeshInstance3D = MeshInstance3D.new()
+		out.mesh = am
+		out.material_override = key[0]
+		out.cast_shadow = key[1]
+		root.add_child(out)
+	for mi: MeshInstance3D in old:
+		mi.mesh = null
+		mi.visible = false
 
 
 static func label(p: Node3D, text: String, pos: Vector3, size: int = 40, c: Color = Color.WHITE) -> Label3D:
@@ -221,10 +235,7 @@ static func label(p: Node3D, text: String, pos: Vector3, size: int = 40, c: Colo
 
 
 static func fire(p: Node3D, pos: Vector3) -> OmniLight3D:
-	for i: int in 4:
-		add(p, cyl(0.06, 0.07, 0.9, 6), mat(Color("#4a3020")), pos + Vector3(0, 0.12, 0), Vector3(82, i * 45, 0))
-	add(p, cyl(0.02, 0.24, 0.7, 7), mat(Color("#ff8a2e"), 1.0, 0.0, 1.2), pos + Vector3(0, 0.45, 0), Vector3.ZERO, false)
-	add(p, cyl(0.01, 0.13, 0.45, 6), mat(Color("#ffd873"), 1.0, 0.0, 1.3), pos + Vector3(0, 0.38, 0.12), Vector3.ZERO, false)
+	Scenery.campfire(p, pos)
 	var l: OmniLight3D = OmniLight3D.new()
 	l.light_color = Color("#ff9d4a")
 	l.light_energy = 2.2

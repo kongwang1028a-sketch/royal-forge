@@ -16,23 +16,60 @@ static var _flash_mat: StandardMaterial3D
 static var _soft_mat: StandardMaterial3D
 
 
+static var outline_on: bool = true
+static var _outlined: Array[Array] = []      # [材質, 描邊]
+static var _scene_mat: StandardMaterial3D
+static var _flat_mat: StandardMaterial3D
+
+
+## 替材質加上描邊；低畫質時會全部關掉
+static func outline(m: StandardMaterial3D, width: float) -> void:
+	var o: StandardMaterial3D = StandardMaterial3D.new()
+	o.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	o.albedo_color = Color("#23151a")
+	o.cull_mode = BaseMaterial3D.CULL_FRONT
+	o.grow = true
+	o.grow_amount = width
+	_outlined.append([m, o])
+	m.next_pass = o if outline_on else null
+
+
+static func set_outline(on: bool) -> void:
+	outline_on = on
+	for a: Array in _outlined:
+		(a[0] as StandardMaterial3D).next_pass = a[1] if on else null
+
+
+static func _toon_vertex() -> StandardMaterial3D:
+	var m: StandardMaterial3D = StandardMaterial3D.new()
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	m.roughness = 0.75
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
+
+
+## 佈景：和人物相同，描邊稍粗
+static func scene_mat() -> StandardMaterial3D:
+	if _scene_mat == null:
+		_scene_mat = _toon_vertex()
+		outline(_scene_mat, 0.017)
+	return _scene_mat
+
+
+## 地面、花草：不描邊
+static func flat_mat() -> StandardMaterial3D:
+	if _flat_mat == null:
+		_flat_mat = _toon_vertex()
+	return _flat_mat
+
+
 static func body_mat() -> StandardMaterial3D:
 	if _body_mat == null:
-		var m: StandardMaterial3D = StandardMaterial3D.new()
-		m.vertex_color_use_as_albedo = true
-		m.vertex_color_is_srgb = true
-		m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-		m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-		m.roughness = 0.75
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		var o: StandardMaterial3D = StandardMaterial3D.new()
-		o.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		o.albedo_color = Color("#23151a")
-		o.cull_mode = BaseMaterial3D.CULL_FRONT
-		o.grow = true
-		o.grow_amount = 0.011
-		m.next_pass = o
-		_body_mat = m
+		_body_mat = _toon_vertex()
+		outline(_body_mat, 0.011)
 	return _body_mat
 
 
@@ -279,8 +316,92 @@ func patch(surf: Callable, at: Vector2, r: Vector2, c: Color, off: float, rot: f
 		_n[j] = xf.basis * Vector3(0, 0.12, 1).normalized()
 
 
+## 單面三角形或四邊形，法線固定為 n（花草、屋瓦、地面用）
+func poly(pts: Array, n: Vector3, cols: Array) -> void:
+	var base: int = _v.size()
+	for i: int in pts.size():
+		_v.append(xf * (pts[i] as Vector3))
+		_n.append((xf.basis * n).normalized())
+		_c.append(cols[mini(i, cols.size() - 1)])
+	var out: bool = ((pts[1] as Vector3) - pts[0]).cross((pts[2] as Vector3) - pts[0]).dot(n) > 0.0
+	for i: int in range(1, pts.size() - 1):
+		_i.append(base)
+		_i.append(base + (i + 1 if out else i))
+		_i.append(base + (i if out else i + 1))
+
+
+## 圓角方塊：24 個頂點，描邊不會裂開
+func rbox(at: Vector3, size: Vector3, c: Color, rot: Vector3 = Vector3.ZERO, bevel: float = 0.05) -> void:
+	var h: Vector3 = size / 2.0
+	var bv: float = minf(bevel, minf(h.x, minf(h.y, h.z)) * 0.45)
+	var b: Basis = Basis.from_euler(rot * PI / 180.0)
+	var base: int = _v.size()
+	var loc: PackedVector3Array = PackedVector3Array()
+	for k: int in 8:
+		var sg: Vector3 = Vector3(1 if k & 1 else -1, 1 if k & 2 else -1, 1 if k & 4 else -1)
+		for a: int in 3:
+			var p: Vector3 = sg * (h - Vector3.ONE * bv)
+			p[a] = sg[a] * h[a]
+			var n: Vector3 = Vector3.ZERO
+			n[a] = sg[a]
+			loc.append(p)
+			_v.append(xf * (at + b * p))
+			_n.append((xf.basis * (b * n)).normalized())
+			_c.append(c)
+	for t: int in BOX.size() / 3:
+		_i.append(base + BOX[t * 3])
+		_i.append(base + BOX[t * 3 + 1])
+		_i.append(base + BOX[t * 3 + 2])
+
+
+static var BOX: PackedInt32Array = _box_index()
+
+static func _box_index() -> PackedInt32Array:
+	var out: PackedInt32Array = PackedInt32Array()
+	var pos: Callable = func(i: int) -> Vector3:
+		var k: int = i / 3
+		var sg: Vector3 = Vector3(1 if k & 1 else -1, 1 if k & 2 else -1, 1 if k & 4 else -1)
+		var p: Vector3 = sg * 0.9
+		p[i % 3] = sg[i % 3]
+		return p
+	var add_: Callable = func(a: int, b: int, c: int) -> void:
+		var pa: Vector3 = pos.call(a)
+		var pb: Vector3 = pos.call(b)
+		var pc: Vector3 = pos.call(c)
+		var ok: bool = (pb - pa).cross(pc - pa).dot(pa + pb + pc) < 0.0
+		out.append(a)
+		out.append(b if ok else c)
+		out.append(c if ok else b)
+	for a: int in 3:
+		var u: int = 1 << ((a + 1) % 3)
+		var w: int = 1 << ((a + 2) % 3)
+		for s: int in 2:
+			var k: int = s << a
+			add_.call(k * 3 + a, (k | u) * 3 + a, (k | u | w) * 3 + a)
+			add_.call(k * 3 + a, (k | u | w) * 3 + a, (k | w) * 3 + a)
+		# 與下一軸之間的四條斜邊，沿第三軸方向
+		var a2: int = (a + 1) % 3
+		var a3: int = (a + 2) % 3
+		for s: int in 4:
+			var k: int = ((s & 1) << a) | ((s >> 1) << a2)
+			var k2: int = k | (1 << a3)
+			add_.call(k * 3 + a, k * 3 + a2, k2 * 3 + a2)
+			add_.call(k * 3 + a, k2 * 3 + a2, k2 * 3 + a)
+	for k: int in 8:
+		add_.call(k * 3, k * 3 + 1, k * 3 + 2)
+	return out
+
+
+## 朝上的面換色，做積雪、青苔、受光的石頭頂
+func cap(c: Color, amount: float, from: float = 0.55) -> void:
+	for j: int in _v.size():
+		if _n[j].y > from:
+			_c[j] = _c[j].lerp(c, amount)
+
+
 func mesh() -> ArrayMesh:
 	var m: ArrayMesh = ArrayMesh.new()
+	var keep: Array = []
 	for s: Sculpt in [self, _glow]:
 		if s == null or s._v.is_empty():
 			continue
@@ -291,7 +412,9 @@ func mesh() -> ArrayMesh:
 		arr[Mesh.ARRAY_COLOR] = s._c
 		arr[Mesh.ARRAY_INDEX] = s._i
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		keep.append(arr)
 		m.surface_set_material(m.get_surface_count() - 1, glow_mat() if s == _glow else body_mat())
+	m.set_meta("arr", keep)      # 合併佈景時直接用，不必向顯示卡讀回
 	return m
 
 

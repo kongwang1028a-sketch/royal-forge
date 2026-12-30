@@ -46,6 +46,8 @@ func _ready() -> void:
 	_build_anvil()
 	_build_barrels()
 	_build_grinder()
+	_build_props()
+	Kit.merge(self, [bellows_top, hammer, wheel])      # 兩百多塊磚石併成一個網格
 	_build_steel()
 	_build_particles()
 	cam = Camera3D.new()
@@ -60,6 +62,8 @@ func _mat(c: Color, rough: float = 0.85, metal: float = 0.0) -> StandardMaterial
 	m.albedo_color = c
 	m.roughness = rough
 	m.metallic = metal
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED if metal <= 0.0 else BaseMaterial3D.SPECULAR_SCHLICK_GGX
 	return m
 
 
@@ -73,20 +77,12 @@ func _add(parent: Node3D, mesh: Mesh, m: Material, pos: Vector3, rot: Vector3 = 
 	return i
 
 
-func _box(x: float, y: float, z: float) -> BoxMesh:
-	var b: BoxMesh = BoxMesh.new()
-	b.size = Vector3(x, y, z)
-	return b
+func _box(x: float, y: float, z: float) -> Mesh:
+	return Kit.box(x, y, z)
 
 
-func _cyl(top: float, bottom: float, h: float, seg: int = 14) -> CylinderMesh:
-	var c: CylinderMesh = CylinderMesh.new()
-	c.top_radius = top
-	c.bottom_radius = bottom
-	c.height = h
-	c.radial_segments = seg
-	c.rings = 1
-	return c
+func _cyl(top: float, bottom: float, h: float, seg: int = 14) -> Mesh:
+	return Kit.cyl(top, bottom, h, seg)
 
 
 func _build_environment() -> void:
@@ -129,7 +125,7 @@ func _build_room() -> void:
 	for ix: int in 23:
 		for iz: int in 6:
 			var g: float = rng.randf_range(0.17, 0.25)
-			_add(self, _box(1.06, 0.12, 1.06), _mat(Color(g * 1.04, g, g * 0.98)), Vector3(-11.8 + ix * 1.1, -0.06 + rng.randf_range(-0.015, 0.015), -1.9 + iz * 1.1))
+			_add(self, _box(1.06, 0.12, 1.06), _mat(Color(g * 1.35, g * 1.22, g * 1.2)), Vector3(-11.8 + ix * 1.1, -0.06 + rng.randf_range(-0.015, 0.015), -1.9 + iz * 1.1))
 	# 石牆
 	for row: int in 8:
 		var x: float = -12.4 + (0.45 if row % 2 == 1 else 0.0)
@@ -138,7 +134,7 @@ func _build_room() -> void:
 			var in_window: bool = row in [4, 5, 6] and x + w > 1.0 and x < 2.6
 			if not in_window:
 				var g: float = rng.randf_range(0.19, 0.29)
-				_add(self, _box(w - 0.05, 0.55, 0.3), _mat(Color(g * 1.12, g * 0.98, g * 0.9)), Vector3(x + w / 2.0, 0.29 + row * 0.6, -2.4 + rng.randf_range(-0.04, 0.04)))
+				_add(self, _box(w - 0.05, 0.55, 0.3), _mat(Color(g * 1.5, g * 1.22, g * 1.08)), Vector3(x + w / 2.0, 0.29 + row * 0.6, -2.4 + rng.randf_range(-0.04, 0.04)))
 			x += w
 	# 夜窗
 	var sky: StandardMaterial3D = _mat(Color("#27365f"))
@@ -186,13 +182,13 @@ func _build_furnace() -> void:
 	for row: int in 3:
 		for i: int in 5:
 			var g: float = rng.randf_range(0.2, 0.3)
-			_add(self, _box(0.53, 0.3, 1.5), _mat(Color(g * 1.25, g * 0.86, g * 0.74)), Vector3(-5.4 + i * 0.56, 0.17 + row * 0.33, -0.35 + rng.randf_range(-0.02, 0.02)))
+			_add(self, _box(0.53, 0.3, 1.5), _mat(Color(g * 1.9, g * 1.1, g * 0.86)), Vector3(-5.4 + i * 0.56, 0.17 + row * 0.33, -0.35 + rng.randf_range(-0.02, 0.02)))
 	var stone: StandardMaterial3D = _mat(Color("#49342e"))
 	_add(self, _box(0.3, 0.42, 1.5), stone, Vector3(-5.6, 1.2, -0.35))
 	_add(self, _box(0.3, 0.42, 1.5), stone, Vector3(-2.95, 1.2, -0.35))
 	_add(self, _box(2.9, 0.75, 0.35), stone, Vector3(-4.28, 1.35, -1.05))
 	# 煙罩
-	var hood: CylinderMesh = _cyl(0.42, 1.75, 1.5, 4)
+	var hood: Mesh = _cyl(0.42, 1.75, 1.5, 4)
 	_add(self, hood, _mat(Color("#33292b")), Vector3(-4.28, 3.05, -1.15), Vector3(0, 45, 0))
 	_add(self, _box(0.72, 1.6, 0.72), _mat(Color("#33292b")), Vector3(-4.28, 4.4, -1.15))
 	coal_mat = _mat(Color("#1c1210"))
@@ -221,10 +217,7 @@ func _build_furnace() -> void:
 func _build_anvil() -> void:
 	var iron: StandardMaterial3D = _mat(Color("#4d515c"), 0.38, 0.55)
 	_add(self, _cyl(0.55, 0.62, 0.55, 12), _mat(Color("#4b2f20")), Vector3(0, 0.27, 0.25))
-	_add(self, _box(0.95, 0.16, 0.55), iron, Vector3(0, 0.63, 0.25))
-	_add(self, _box(0.55, 0.22, 0.34), iron, Vector3(0, 0.79, 0.25))
-	_add(self, _box(1.45, 0.24, 0.5), iron, Vector3(0.05, 1.0, 0.25))
-	_add(self, _cyl(0.03, 0.2, 0.75, 12), iron, Vector3(-1.02, 1.0, 0.25), Vector3(0, 0, 90))
+	Scenery.anvil(self, Vector3(0, 0.53, 0.25), 1.12)
 	hammer = Node3D.new()
 	hammer.position = Vector3(0.95, 1.2, 0.95)
 	hammer.rotation_degrees = Vector3(0, 32, 62)
@@ -256,6 +249,16 @@ func _build_grinder() -> void:
 		_add(wheel, _box(0.07, 0.9, 0.27), _mat(Color("#7b7267")), Vector3.ZERO, Vector3(0, 0, i * 45))
 
 
+func _build_props() -> void:
+	Scenery.barrel(self, Vector3(-7.7, 0, -1.3), 1.15)
+	Scenery.barrel(self, Vector3(-6.9, 0, -1.55), 0.95)
+	Scenery.crate(self, Vector3(8.0, 0, -1.4), 1.1, 0.3)
+	Scenery.crate(self, Vector3(7.95, 0.68, -1.4), 0.8, 0.7)
+	Scenery.crate(self, Vector3(1.2, 0, -1.7), 0.95, 0.1)
+	Scenery.pot(self, Vector3(1.35, 2.45, -2.1), Color("#f59ab0"))
+	Scenery.lamp(self, Vector3(4.45, -0.2, -1.65))
+
+
 func _build_steel() -> void:
 	steel = Node3D.new()
 	add_child(steel)
@@ -279,12 +282,7 @@ func _build_steel() -> void:
 	var brass: StandardMaterial3D = _mat(Color("#b58a3e"), 0.35, 0.5)
 	_add(hilt, _box(0.07, 0.07, 0.52), brass, Vector3(0.3, 0, 0))
 	_add(hilt, _cyl(0.045, 0.05, 0.46, 10), _mat(Color("#5a2a22")), Vector3(0.05, 0, 0), Vector3(0, 0, 90))
-	var pommel: SphereMesh = SphereMesh.new()
-	pommel.radius = 0.075
-	pommel.height = 0.15
-	pommel.radial_segments = 12
-	pommel.rings = 6
-	_add(hilt, pommel, brass, Vector3(-0.22, 0, 0))
+	_add(hilt, Kit.ball(0.075, 12), brass, Vector3(-0.22, 0, 0))
 	steel.visible = false
 
 

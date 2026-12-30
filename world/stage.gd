@@ -109,10 +109,13 @@ func _build() -> void:
 	var ground: Color = Color(data["ground"])
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = int(data.get("seed", 1))
-	Kit.add(self, Kit.box(half.x * 2 + 30, 0.2, half.y * 2 + 30), Kit.mat(ground.darkened(0.12)), Vector3(0, -0.12, 0))
+	Kit.add(self, Kit.box(half.x * 2 + 30, 0.2, half.y * 2 + 30), Kit.mat(ground.darkened(0.12)), Vector3(0, -0.12, 0), Vector3.ZERO, false)
 	for i: int in (0 if id == "town" else int(half.x * half.y / 6.0)):
 		var g: Color = ground.lightened(0.03 * rng.randi_range(0, 1)) if rng.randf() < 0.55 else ground.darkened(0.03 * rng.randi_range(1, 2))
-		Kit.add(self, Kit.box(2.6, 0.02, 2.0), Kit.mat(g), Vector3(rng.randf_range(-half.x, half.x), -0.012 + rng.randf() * 0.006, rng.randf_range(-half.y, half.y)), Vector3(0, rng.randf_range(0, 90) if not data.get("indoor", false) else 0.0, 0), false)
+		var gp: Vector3 = Vector3(rng.randf_range(-half.x, half.x), -0.014 + rng.randf() * 0.006, rng.randf_range(-half.y, half.y))
+		var yaw: float = rng.randf_range(0, 90)
+		if not data.get("indoor", false):
+			Scenery.patch(self, gp, Vector2(1.9, 1.5), g, yaw)
 	if data.get("indoor", false):
 		_shop()
 	elif id == "town":
@@ -131,42 +134,14 @@ func _build() -> void:
 	_light(1.0)
 
 
-## 把不會動的佈景依材質合併成少數幾個網格，減少繪製次數（網頁版特別需要）
+## 把不會動的佈景合併成少數幾個網格，減少繪製次數（網頁版與手機特別需要）
 func _merge_static() -> void:
 	var skip: Array = [lock_ring, _shelf]
 	skip.append_array(trees)
 	for it: Dictionary in items:
 		if it.has("node"):
 			skip.append(it["node"])
-	var tools: Dictionary = {}
-	var old: Array[MeshInstance3D] = []
-	var todo: Array[Node] = get_children()
-	while not todo.is_empty():
-		var n: Node = todo.pop_back()
-		if n in skip or not n is Node3D or n is CPUParticles3D:
-			continue
-		todo.append_array(n.get_children())
-		if n is MeshInstance3D:
-			var mi: MeshInstance3D = n
-			var key: Array = [mi.material_override, mi.cast_shadow]
-			if not tools.has(key):
-				tools[key] = SurfaceTool.new()
-			var tr: Transform3D = mi.transform
-			var p: Node = mi.get_parent()
-			while p != self:
-				tr = (p as Node3D).transform * tr
-				p = p.get_parent()
-			(tools[key] as SurfaceTool).append_from(mi.mesh, 0, tr)
-			old.append(mi)
-	for key: Array in tools:
-		var m: MeshInstance3D = MeshInstance3D.new()
-		m.mesh = (tools[key] as SurfaceTool).commit()
-		m.material_override = key[0]
-		m.cast_shadow = key[1]
-		add_child(m)
-	for mi: MeshInstance3D in old:
-		mi.mesh = null
-		mi.visible = false
+	Kit.merge(self, skip)
 
 
 func _add_item(it: Dictionary) -> void:
@@ -180,23 +155,27 @@ func _add_item(it: Dictionary) -> void:
 			Kit.fire(self, it["pos"])
 			circles.append(Vector3(it["pos"].x, it["pos"].z, 0.5))
 			var t: Vector3 = it["pos"] + Vector3(-1.4, 0, -3.0)
-			Kit.add(self, Kit.prism(2.6, 1.7, 2.4), Kit.mat(Color("#a8845a")), t + Vector3(0, 0.85, 0))
-			Kit.add(self, Kit.box(0.7, 1.0, 0.05), Kit.mat(Color("#33241c")), t + Vector3(0, 0.5, 1.2))
+			Scenery.tent(self, t)
 			circles.append(Vector3(t.x, t.z, 1.4))
 			var a: Vector3 = it["pos"] + Vector3(2.0, 0, -1.4)
-			Kit.add(self, Kit.box(0.5, 0.4, 0.4), Kit.mat(Color("#6b452c")), a + Vector3(0, 0.2, 0))
-			Kit.add(self, Kit.box(0.8, 0.2, 0.36), Kit.mat(Color("#5a5e6a"), 0.4, 0.4), a + Vector3(0, 0.5, 0))
+			Kit.add(self, Kit.cyl(0.3, 0.34, 0.4, 10), Kit.mat(Color("#7a5236")), a + Vector3(0, 0.2, 0))
+			Scenery.anvil(self, a + Vector3(0, 0.4, 0), 0.75)
+			Scenery.crate(self, a + Vector3(0.95, 0, -0.5), 0.9, 0.4)
 			circles.append(Vector3(a.x, a.z, 0.5))
 		"sign":
-			Kit.add(self, Kit.box(0.12, 1.2, 0.12), Kit.mat(Color("#5a3d2a")), it["pos"] + Vector3(0, 0.6, 0))
-			Kit.add(self, Kit.box(1.1, 0.6, 0.08), Kit.mat(Color("#8a6444")), it["pos"] + Vector3(0, 1.2, 0.08))
+			Scenery.sign_post(self, it["pos"])
 			circles.append(Vector3(it["pos"].x, it["pos"].z, 0.3))
 		"bossgate":
 			var open: bool = not it.has("flag") or Game.has(it["flag"])
-			for x: float in [-1.5, 1.5]:
-				Kit.add(self, Kit.box(0.9, 3.2, 1.0), Kit.mat(Color(data["rock"]).darkened(0.15)), it["pos"] + Vector3(x, 1.6, -0.6), Vector3(0, x * 6, x * 2))
-			Kit.add(self, Kit.box(4.2, 0.9, 1.1), Kit.mat(Color(data["rock"]).darkened(0.1)), it["pos"] + Vector3(0, 3.3, -0.6))
-			Kit.add(self, Kit.box(2.2, 2.9, 0.3), Kit.mat(Color("#140d10") if open else Color(data["rock"])), it["pos"] + Vector3(0, 1.45, -0.7))
+			var rc: Color = Color(data["rock"]).lightened(0.05)
+			Scenery._once(self, func(q: Sculpt) -> void:
+				for x: float in [-1.0, 1.0]:
+					for i: int in 4:
+						q.rock(Vector3(x * (1.55 - 0.06 * i), 0.4 + i * 0.85, -0.6), Vector3(0.62, 0.55, 0.62), rc.darkened(0.1 + 0.05 * (i % 2)), 40 + i + int(x), Vector3.ZERO, 8)
+				for i: int in 5:
+					q.rock(Vector3(-1.3 + i * 0.65, 3.55 + 0.25 * sin(i * PI / 4.0), -0.6), Vector3(0.52, 0.45, 0.6), rc.darkened(0.05 * (i % 2)), 50 + i, Vector3.ZERO, 8)
+				q.cap(rc.lightened(0.25), 0.5)
+				q.rbox(Vector3(0, 1.6, -0.8), Vector3(2.4, 3.2, 0.3), Color("#120b10") if open else rc.darkened(0.2)), it["pos"])
 			if open:
 				Kit.label(self, "？" if not Game.has("beat_" + it["to"]) else "", it["pos"] + Vector3(0, 4.3, 0), 60, Color("#ff9a6a"))
 		"exit":
@@ -209,10 +188,13 @@ func _add_mine(i: int, pos: Vector3) -> void:
 	var n: Node3D = Node3D.new()
 	n.position = pos
 	add_child(n)
-	Kit.rock(n, Vector3.ZERO, 1.35, Color(data["rock"]))
+	Scenery.rock(n, Vector3.ZERO, 1.35, Color(data["rock"]))
 	if not used:
-		for k: int in 4:
-			Kit.add(n, Kit.box(0.2, 0.2, 0.2), Kit.mat(Color("#d9824a") if i % 3 != 2 else Color("#8fa4c8"), 0.3, 0.3, 0.25), Vector3(0.5 * cos(k * 1.5), 0.65 + 0.1 * (k % 2), 0.45 * sin(k * 1.5)), Vector3(k * 40, k * 70, 20))
+		var ore: bool = i % 3 != 2
+		Scenery._once(n, func(q: Sculpt) -> void:
+			for k: int in 6:
+				var a: float = k * 1.05
+				q.crystal(Vector3(0.42 * cos(a), 0.62 - 0.08 * (k % 2), 0.36 * sin(a)), Vector3(cos(a) * 0.8, 1.0, sin(a) * 0.8), 0.42 + 0.1 * (k % 3), 0.1, Color("#d87038") if ore else Color("#6c8cd0"), Color("#ffd29a") if ore else Color("#e4f0ff")))
 	circles.append(Vector3(pos.x, pos.z, 0.9))
 	items.append({"t": "mine", "pos": pos, "i": i, "node": n, "text": "採礦", "off": used, "r": 2.1})
 
@@ -242,14 +224,21 @@ func _wild(rng: RandomNumberGenerator) -> void:
 	# 邊界
 	if data.has("cave"):
 		var c: Color = Color(data["cave"])
+		var walls: Sculpt = Sculpt.new()
 		var x: float = -half.x - 1.0
 		while x <= half.x + 1.0:
 			var h: float = rng.randf_range(2.6, 4.2)
-			Kit.add(self, Kit.box(2.3, h, 1.8), Kit.mat(c.darkened(snappedf(rng.randf() * 0.2, 0.05))), Vector3(x, h / 2.0, -half.y - 0.7), Vector3(0, rng.randf_range(-9, 9), 0))
+			var cc: Color = c.darkened(snappedf(rng.randf() * 0.2, 0.05))
+			var turn: float = rng.randf_range(-9, 9)
+			walls.rock(Vector3(x, h * 0.42, -half.y - 0.75), Vector3(1.35, h * 0.62, 1.15), cc, int(h * 100.0), Vector3(0, turn, 0), 9)
+			if absf(x) > 2.0:
+				walls.rock(Vector3(x + 0.8, 0.25, -half.y + 0.25), Vector3(0.5, 0.42, 0.45), cc.lightened(0.06), int(h * 70.0), Vector3.ZERO, 7)
 			x += 2.0
 		for z: int in int(half.y * 2.0 / 2.0) + 1:
 			for s: float in [-1.0, 1.0]:
-				Kit.add(self, Kit.box(1.8, 3.0, 2.3), Kit.mat(c.darkened(snappedf(rng.randf() * 0.2, 0.05))), Vector3(s * (half.x + 0.8), 1.5, -half.y + z * 2.0))
+				walls.rock(Vector3(s * (half.x + 0.85), 1.3, -half.y + z * 2.0), Vector3(1.1, 1.9, 1.35), c.darkened(snappedf(rng.randf() * 0.2, 0.05)), z * 3 + int(s), Vector3.ZERO, 8)
+		walls.cap(c.lightened(0.22), 0.6)
+		walls.put(self)
 		for i: int in 4:
 			var p: Vector3 = Vector3((half.x - 1.4) * (1 if i % 2 == 0 else -1), 0, (half.y - 2.0) * (0.75 if i < 2 else -0.75))
 			Kit.fire(self, p)
@@ -264,9 +253,9 @@ func _wild(rng: RandomNumberGenerator) -> void:
 			if side == 2 and i % 2 == 0:
 				continue
 			if tree != "none" and k % 4 != 0:
-				trees.append(Kit.tree(self, p + Vector3(rng.randf_range(-0.7, 0.7), 0, rng.randf_range(-0.7, 0.7)), rng.randf_range(1.0, 1.6), tree))
+				trees.append(Scenery.tree(self, p + Vector3(rng.randf_range(-0.7, 0.7), 0, rng.randf_range(-0.7, 0.7)), rng.randf_range(1.0, 1.6), tree))
 			else:
-				Kit.rock(self, p, rng.randf_range(1.6, 2.6), rock)
+				Scenery.rock(self, p, rng.randf_range(1.6, 2.6), rock)
 			k += 1
 	var n: Array = data.get("scatter", [0, 0])
 	for i: int in int(n[0]) + int(n[1]):
@@ -284,16 +273,23 @@ func _wild(rng: RandomNumberGenerator) -> void:
 		if not ok:
 			continue
 		if i < int(n[0]) and tree != "none":
-			trees.append(Kit.tree(self, p, rng.randf_range(0.8, 1.35), tree))
+			trees.append(Scenery.tree(self, p, rng.randf_range(0.8, 1.35), tree))
 			circles.append(Vector3(p.x, p.z, 0.45))
 		else:
 			var s: float = rng.randf_range(0.7, 1.5)
-			Kit.rock(self, p, s, rock)
+			Scenery.rock(self, p, s, rock)
 			circles.append(Vector3(p.x, p.z, 0.6 * s))
-	for i: int in int(half.x * 2.0):
-		var p: Vector3 = Vector3(rng.randf_range(-half.x, half.x), 0.1, rng.randf_range(-half.y, half.y))
-		var c: Color = {"oak": Color("#7d9a58"), "swamp": Color("#7f9a4a"), "snowpine": Color("#eef4f8"), "dead": Color("#6b4a3c")}.get(tree, rock)
-		Kit.add(self, Kit.cyl(0.0, 0.12, 0.32, 5), Kit.mat(c), p, Vector3(rng.randf_range(-15, 15), 0, rng.randf_range(-15, 15)), false)
+	if tree != "none" and not data.has("ring"):      # 踩出來的小路
+		for i: int in int(half.x * 1.1):
+			var px: float = -half.x + i * 1.85
+			Scenery.patch(self, Vector3(px, -0.006, 0.45 * sin(px * 0.35)), Vector2(1.7, 0.95 + 0.12 * sin(i * 2.0)), Color(data["ground"]).lerp({"oak": Color("#c2a878"), "swamp": Color("#7c7452"), "snowpine": Color("#a9bccb"), "dead": Color("#6e564c")}[tree], 0.6), 0.0)
+	for i: int in int(half.x * half.y / 4.5):
+		var p: Vector3 = Vector3(rng.randf_range(-half.x, half.x), 0, rng.randf_range(-half.y, half.y))
+		var c: Color = {"oak": Color("#86b058"), "swamp": Color("#7f9a4a"), "snowpine": Color("#9fb8b4"), "dead": Color("#8a6250")}.get(tree, rock)
+		var kind: String = {"oak": ["grass", "grass", "flower", "grass", "pebble"], "swamp": ["grass", "shroom", "grass", "shroom", "pebble"], "snowpine": ["grass", "pebble", "pebble"], "dead": ["grass", "pebble"]}.get(tree, ["pebble"])[i % {"oak": 5, "swamp": 5, "snowpine": 3, "dead": 2}.get(tree, 1)]
+		if tree != "none" and absf(p.z) < 1.2 and not data.has("ring"):
+			continue
+		Scenery.tuft(self, p, kind, rock.lightened(0.1) if kind == "pebble" else c, i)
 	if data.get("snow", false) or data.get("ember", false):
 		var s: CPUParticles3D = CPUParticles3D.new()
 		s.name = "Weather"
@@ -317,83 +313,77 @@ func _wild(rng: RandomNumberGenerator) -> void:
 			w.rotation_degrees = Vector3(90, 0, 0)
 			add_child(w)
 		if id == "king":
-			for v: Array in [[3.2, 0.5, 2.6, 0.25], [2.4, 0.5, 2.0, 0.75]]:
-				Kit.add(self, Kit.box(v[0], v[1], v[2]), Kit.mat(Color("#4d4356")), Vector3(0, v[3], -half.y + 2.0))
-			Kit.add(self, Kit.box(1.8, 3.4, 0.6), Kit.mat(Color("#2a2230")), Vector3(0, 2.6, -half.y + 1.2))
+			var gold: Color = Color("#c9984a")
+			Scenery._once(self, func(q: Sculpt) -> void:
+				for v: Array in [[3.4, 0.5, 2.8, 0.25], [2.5, 0.5, 2.1, 0.75]]:
+					q.rbox(Vector3(0, v[3], 0.0), Vector3(v[0], v[1], v[2]), Color("#6a5c78"))
+					q.rbox(Vector3(0, v[3] + 0.22, 0.0), Vector3(v[0] + 0.08, 0.08, v[2] + 0.08), gold, Vector3.ZERO, 0.02)
+				q.rbox(Vector3(0, 0.53, 0.55), Vector3(1.1, 0.06, 2.0), Color("#8a2440"))
+				q.rbox(Vector3(0, 2.5, -0.75), Vector3(1.5, 3.0, 0.35), Color("#453a54"))
+				q.rbox(Vector3(0, 2.4, -0.55), Vector3(1.05, 2.3, 0.1), Color("#a02c48"))
+				q.rbox(Vector3(0, 1.4, -0.1), Vector3(1.5, 0.4, 1.1), Color("#a02c48"))
+				for s: float in [-1.0, 1.0]:
+					q.rbox(Vector3(s * 0.82, 1.7, -0.1), Vector3(0.26, 0.9, 1.2), Color("#453a54"))
+					q.ball(Vector3(s * 0.82, 2.2, 0.45), Vector3(0.17, 0.17, 0.17), gold)
+					q.lock(Vector3(s * 0.7, 3.8, -0.75), Vector3(s * 1.5, 4.2, -0.75), Vector3(s * 1.1, 5.2, -0.7), 0.2, 0.2, Color("#5a4a68"), gold, 9, 0.1)
+				q.ball(Vector3(0, 4.05, -0.6), Vector3(0.22, 0.26, 0.14), Color("#ff6a5c")), Vector3(0, 0, -half.y + 2.0))
 			rects.append(Rect2(-1.8, -half.y, 3.6, 3.4))
 
 
 func _town() -> void:
-	for i: int in 22:
-		Kit.add(self, Kit.box(1.9, 0.03, 3.0), Kit.mat(Color("#a39a8c") if i % 2 == 0 else Color("#9a9184")), Vector3(-21 + i * 2.0, 0.0, 0.4), Vector3.ZERO, false)
+	var pave: RandomNumberGenerator = RandomNumberGenerator.new()
+	pave.seed = 4
+	Scenery._once(self, func(q: Sculpt) -> void:      # 石板路與零星鋪石
+		for r: int in 7:
+			var x: float = -half.x
+			while x < half.x:
+				var l: float = pave.randf_range(0.62, 1.05)
+				q.ball(Vector3(x + l / 2.0, -0.035, -1.35 + r * 0.6), Vector3(l / 2.0 - 0.02, 0.06, 0.285), Color("#a89c8a").darkened(pave.randf_range(0.0, 0.12)), Vector3.ZERO, 0.35, 8)
+				x += l
+		for i: int in 150:
+			var v: Vector3 = Vector3(pave.randf_range(-half.x, half.x), -0.035, pave.randf_range(-half.y, half.y))
+			if v.z < -2.0 or v.z > 3.2:
+				for k: int in 3:
+					q.ball(v + Vector3(k * 0.42, 0, 0.16 * (k % 2)), Vector3(0.2, 0.045, 0.17), Color("#988d7e").lightened(0.05 * (k % 2)), Vector3(0, i * 20, 0), 0.6, 7)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for h: Array in data["houses"]:
-		Kit.house(self, Vector3(h[0], 0, h[1]), h[2], h[3], h[4], Color(h[5]), Color(h[6]), h[7])
+		Scenery.house(self, Vector3(h[0], 0, h[1]), h[2], h[3], h[4], Color(h[5]), Color(h[6]), h[7])
 		rects.append(Rect2(h[0] - h[2] / 2.0, h[1] - h[3] / 2.0, h[2], h[3]))
 	for p: Array in data["props"]:
 		var v: Vector3 = Vector3(p[1], 0, p[2])
 		match String(p[0]):
 			"fountain":
-				Kit.add(self, Kit.cyl(1.7, 1.8, 0.5, 16), Kit.mat(Color("#b0aaa0")), v + Vector3(0, 0.25, 0))
-				Kit.add(self, Kit.cyl(1.45, 1.45, 0.04, 16), Kit.mat(Color("#5f9ec4"), 0.2), v + Vector3(0, 0.5, 0))
-				Kit.add(self, Kit.cyl(0.18, 0.3, 1.5, 10), Kit.mat(Color("#b0aaa0")), v + Vector3(0, 0.9, 0))
-				Kit.add(self, Kit.cyl(0.6, 0.25, 0.25, 12), Kit.mat(Color("#b0aaa0")), v + Vector3(0, 1.6, 0))
+				Scenery.fountain(self, v)
 				circles.append(Vector3(v.x, v.z, 1.9))
 			"stall":
-				Kit.add(self, Kit.box(3.0, 0.9, 1.1), Kit.mat(Color("#7a5236")), v + Vector3(0, 0.45, 0))
-				for i: int in 6:
-					Kit.add(self, Kit.box(0.5, 0.06, 2.0), Kit.mat(Color("#c4503a") if i % 2 == 0 else Color("#efe2c8")), v + Vector3(-1.25 + i * 0.5, 2.4, 0), Vector3(12, 0, 0))
-				for x: float in [-1.4, 1.4]:
-					Kit.add(self, Kit.box(0.1, 2.4, 0.1), Kit.mat(Color("#5a3d2a")), v + Vector3(x, 1.2, 0.8))
-				for i: int in 5:
-					Kit.add(self, Kit.box(0.36, 0.26, 0.36), Kit.mat([Color("#4a4a52"), Color("#c47a48"), Color("#7fa050"), Color("#d0a050"), Color("#8a6a9a")][i]), v + Vector3(-1.1 + i * 0.55, 1.03, 0))
+				Scenery.stall(self, v)
 				rects.append(Rect2(v.x - 1.5, v.z - 0.6, 3.0, 1.2))
 			"wallgate":
-				for z: float in [-8.5, 8.5]:
-					Kit.add(self, Kit.box(1.4, 5.0, 12.0), Kit.mat(Color("#8b867f")), v + Vector3(0.4, 2.5, z))
-				for z: float in [-2.6, 2.6]:
-					Kit.add(self, Kit.box(1.9, 6.2, 1.5), Kit.mat(Color("#9a948b")), v + Vector3(0.3, 3.1, z))
-				Kit.add(self, Kit.box(1.4, 1.2, 4.2), Kit.mat(Color("#8b867f")), v + Vector3(0.3, 4.8, 0))
+				Scenery.city_wall(self, v)
 				rects.append(Rect2(v.x - 0.6, -half.y, 3, half.y - 2.0))
 				rects.append(Rect2(v.x - 0.6, 2.0, 3, half.y))
 	for x: float in [-16.0, -6.0, 4.5, 14.0]:
 		for z: float in [-3.6, 4.6]:
 			var v: Vector3 = Vector3(x, 0, z)
-			Kit.add(self, Kit.cyl(0.05, 0.08, 2.6, 7), Kit.mat(Color("#3a3638")), v + Vector3(0, 1.3, 0))
-			Kit.add(self, Kit.box(0.28, 0.36, 0.28), Kit.mat(Color("#ffd58a"), 1, 0, 1.1), v + Vector3(0, 2.7, 0), Vector3.ZERO, false)
+			Scenery.lamp(self, v)
 			circles.append(Vector3(x, z, 0.2))
 	for v: Vector3 in [Vector3(-16, 0, 8), Vector3(1, 0, 10), Vector3(15, 0, 7), Vector3(-6.5, 0, -7.5), Vector3(20, 0, -7)]:
-		Kit.tree(self, v, 1.2, "oak")
+		Scenery.tree(self, v, 1.3, "oak")
 		circles.append(Vector3(v.x, v.z, 0.45))
+
+		for i: int in 5:
+			Scenery.tuft(self, v + Vector3(cos(i * 1.3) * 0.6, 0, sin(i * 1.3) * 0.6), "flower" if i % 2 == 0 else "grass", Color("#86b058"), i)
+	for h: Array in data["houses"]:      # 窗下的木桶、木箱與盆花，緊貼牆面
+		var f: float = h[1] + h[3] / 2.0 + 0.32
+		var bx: float = h[0] + h[2] / 2.0 - 0.35
+		Scenery.barrel(self, Vector3(bx, 0, f), 0.9)
+		Scenery.pot(self, Vector3(h[0] - h[2] * 0.25 - 0.95, 0, f), Color("#f59ab0") if int(h[0]) % 2 == 0 else Color("#ffd35c"))
+		circles.append(Vector3(bx, f, 0.32))
 
 
 func _shop() -> void:
-	var wall: Color = Color(data["wall"])
-	Kit.add(self, Kit.box(half.x * 2 + 0.6, 3.2, 0.3), Kit.mat(wall), Vector3(0, 1.6, -half.y - 0.1))
-	for s: float in [-1.0, 1.0]:
-		Kit.add(self, Kit.box(0.3, 3.2, half.y * 2), Kit.mat(wall.darkened(0.12)), Vector3(s * (half.x + 0.1), 1.6, 0))
-	for x: float in [-7.0, -3.9, 4.6, 7.0]:
-		Kit.add(self, Kit.box(0.22, 3.3, 0.22), Kit.mat(Color("#4d3324")), Vector3(x, 1.65, -half.y + 0.1))
-	Kit.add(self, Kit.box(1.8, 0.03, 1.2), Kit.mat(Color("#9a3f34")), Vector3(0, 0.01, half.y - 0.7))
-	# 床
-	Kit.add(self, Kit.box(1.5, 0.4, 2.2), Kit.mat(Color("#6b452c")), Vector3(-6.0, 0.2, -3.2))
-	Kit.add(self, Kit.box(1.4, 0.2, 1.5), Kit.mat(Color("#5f7fa8")), Vector3(-6.0, 0.5, -2.9))
-	Kit.add(self, Kit.box(1.0, 0.18, 0.45), Kit.mat(Color("#efe6d4")), Vector3(-6.0, 0.52, -3.95))
-	rects.append(Rect2(-6.9, -4.5, 1.7, 2.4))
-	# 灶
-	Kit.add(self, Kit.box(1.5, 0.9, 0.9), Kit.mat(Color("#7a6e68")), Vector3(-2.6, 0.45, -4.0))
-	Kit.add(self, Kit.cyl(0.35, 0.28, 0.35, 12), Kit.mat(Color("#35363c"), 0.4, 0.4), Vector3(-2.6, 1.05, -4.0))
-	rects.append(Rect2(-3.4, -4.5, 1.6, 1.0))
-	# 冶煉爐
-	Kit.add(self, Kit.cyl(0.6, 1.0, 2.3, 10), Kit.mat(Color("#7d4a3a")), Vector3(0.4, 1.15, -4.2))
-	Kit.add(self, Kit.box(0.6, 0.5, 0.3), Kit.mat(Color("#ff8a2e") if not (Game.st["smelting"] as Dictionary).is_empty() else Color("#2a1814"), 1, 0, 1.0), Vector3(0.4, 0.45, -3.3))
-	rects.append(Rect2(-0.6, -4.5, 2.0, 1.3))
-	# 鍛造爐與鐵砧
-	Kit.add(self, Kit.box(2.2, 0.9, 1.3), Kit.mat(Color("#6e4236")), Vector3(3.3, 0.45, -4.0))
-	Kit.add(self, Kit.box(1.7, 0.12, 0.8), Kit.mat(Color("#ff7a24"), 1, 0, 1.1), Vector3(3.3, 0.93, -3.95))
-	Kit.add(self, Kit.cyl(0.35, 1.1, 1.5, 4), Kit.mat(Color("#3c3436")), Vector3(3.3, 2.7, -4.2), Vector3(0, 45, 0))
-	rects.append(Rect2(2.1, -4.5, 2.4, 1.3))
-	Kit.add(self, Kit.cyl(0.33, 0.38, 0.45, 10), Kit.mat(Color("#5a3a26")), Vector3(2.6, 0.22, -2.0))
-	Kit.add(self, Kit.box(0.95, 0.26, 0.4), Kit.mat(Color("#5a5e6a"), 0.4, 0.4), Vector3(2.6, 0.6, -2.0))
+	Scenery.shop(self, half, Color(data["wall"]), not (Game.st["smelting"] as Dictionary).is_empty())
+	for r: Array in [[-6.9, -4.5, 1.7, 2.4], [-3.4, -4.5, 1.6, 1.0], [-0.6, -4.5, 2.0, 1.3], [2.1, -4.5, 2.4, 1.3], [1.7, 0.5, 3.4, 0.8], [6.5, 0.4, 1.0, 2.8], [-7.0, 1.1, 1.6, 1.0]]:
+		rects.append(Rect2(r[0], r[1], r[2], r[3]))      # 床、灶、冶煉爐、鍛造爐、櫃檯、陳列架、書桌
 	circles.append(Vector3(2.6, -2.0, 0.5))
 	var l: OmniLight3D = OmniLight3D.new()
 	l.light_color = Color("#ff9548")
@@ -401,13 +391,6 @@ func _shop() -> void:
 	l.omni_range = 7.0
 	l.position = Vector3(3.0, 1.9, -2.6)
 	add_child(l)
-	# 櫃檯
-	Kit.add(self, Kit.box(3.2, 1.0, 0.7), Kit.mat(Color("#7a5236")), Vector3(3.4, 0.5, 0.9))
-	Kit.add(self, Kit.box(3.4, 0.08, 0.9), Kit.mat(Color("#94694a")), Vector3(3.4, 1.03, 0.9))
-	rects.append(Rect2(1.7, 0.5, 3.4, 0.8))
-	# 陳列架，展示實際陳列的武器
-	Kit.add(self, Kit.box(0.3, 2.2, 2.6), Kit.mat(Color("#5d3d29")), Vector3(6.85, 1.1, 1.8))
-	rects.append(Rect2(6.5, 0.4, 1.0, 2.8))
 	refresh_shelf()
 	# 書桌
 	Kit.add(self, Kit.box(1.4, 0.8, 0.8), Kit.mat(Color("#6b452c")), Vector3(-6.2, 0.4, 1.6))
@@ -415,7 +398,7 @@ func _shop() -> void:
 	rects.append(Rect2(-7.0, 1.1, 1.6, 1.0))
 	for i: int in 3:
 		var w: Node3D = Kit.weapon(["sword", "axe", "spear"][i])
-		w.position = Vector3(-1.2 + i * 0.7 - 0.2, 1.3 + 0.25 * (i % 2), -half.y + 0.12)
+		w.position = Vector3(-1.4 + i * 0.6, 1.95 + 0.25 * (i % 2), -half.y + 0.16)
 		w.rotation_degrees = Vector3(-90, 0, 0)
 		if i < 2:
 			add_child(w)
@@ -697,8 +680,7 @@ func _clear_view() -> void:
 		var hide_: bool = absf(d.x) < 1.9 and d.z > 0.3 and d.z < 4.2
 		if t.get_meta("hid", false) != hide_:
 			t.set_meta("hid", hide_)
-			for c: Node in t.get_children().slice(1):
-				(c as Node3D).visible = not hide_
+			t.visible = not hide_
 
 
 func present(dt: float) -> void:
@@ -805,7 +787,7 @@ func near_item() -> Dictionary:
 func mined(it: Dictionary) -> void:
 	it["off"] = true
 	var n: Node3D = it["node"]
-	for c: Node in n.get_children().slice(2):
+	for c: Node in n.get_children().slice(1):
 		c.queue_free()
 	sparks.position = it["pos"] + Vector3(0, 0.8, 0)
 	sparks.restart()
