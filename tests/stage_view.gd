@@ -3,6 +3,8 @@ extends Node
 func _ready() -> void:
 	var a: PackedStringArray = OS.get_cmdline_user_args()
 	Game.new_game()
+	Settings.values["quality"] = "low" if OS.has_environment("LOW") else "high"
+	Settings._apply()
 	for t: String in a.slice(1):
 		var q: PackedStringArray = t.split(":")
 		Game.st["minutes"] = float(q[3]) if q.size() > 3 else 660.0

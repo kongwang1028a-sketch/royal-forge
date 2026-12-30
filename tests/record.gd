@@ -20,6 +20,8 @@ func _ready() -> void:
 	Game.save_dir = "user://rec_" + seg
 	Settings.values["music"] = 0.6
 	Settings.values["text_scale"] = 1.0
+	Settings.values["quality"] = "high"
+	Settings._apply()
 	RenderingServer.render_loop_enabled = false
 	m = load("res://core/main.tscn").instantiate()
 	add_child(m)
@@ -300,3 +302,70 @@ func seg_trip() -> void:
 	await trip("snow", "baro", Vector2(-3, -6), 700, 2.6)
 	await trip("waste", "noa", Vector2(4, -1), 1090, 2.6)
 	await trip("king", "kai", Vector2(0, 4), 1100, 4.2)
+
+
+## 手機操作與畫質切換。執行時要設 FORGE_TOUCH=2
+func seg_phone() -> void:
+	give("sword")
+	Game.st["orders"] = {}
+	Settings.values["quality"] = "high"
+	Settings.touch = true
+	Settings._apply()
+	await enter("field", "gate")
+	roll(false)
+	for e: Enemy in m.stage.enemies:
+		if e.id == "wolf" or e.id == "slime" and e.index != 1: e.position = Vector3(26, 0, -18)
+	var sp: Player = m.stage.player
+	sp.position = Vector3(-20.0, 0, -2.0)
+	m.stage._cam(1.0)
+	await wait(2.5)
+	for e: Enemy in m.stage.enemies:
+		if e.id == "slime" and e.index == 1:
+			e.position = m.stage.resolve(Vector3(-14.5, 0, -4.5), 0.6)
+			e.home = e.position
+	await wait(0.2)
+	roll(true, "stick")
+	var o: Vector2 = Vector2(175, 555)
+	await finger(o, 0, true)
+	for i: int in 45:
+		await slide(o + Vector2(105, -50) * minf(1.0, i / 10.0), 0)
+	await finger(o, 0, false)
+	await wait(0.2)
+	var v: Vector2 = m.pad.pad.size
+	for i: int in 4:
+		await finger(v - Vector2(140, 135), 1, true)
+		await wait(0.12)
+		await finger(v - Vector2(140, 135), 1, false)
+		await wait(0.38)
+	await finger(v - Vector2(282, 226), 1, true)
+	await wait(0.12)
+	await finger(v - Vector2(282, 226), 1, false)
+	await wait(1.0)
+	mark("menu")
+	m.settings_menu()
+	await wait(1.6)
+	mark("low")
+	Settings.put("quality", "low")
+	m.settings_menu()
+	await wait(1.3)
+	m.menu.on_close = Callable()
+	m.menu.close()
+	await wait(2.4)
+	roll(false)
+
+
+func finger(at: Vector2, i: int, down: bool) -> void:
+	var e: InputEventScreenTouch = InputEventScreenTouch.new()
+	e.position = get_viewport().get_screen_transform() * at
+	e.index = i
+	e.pressed = down
+	Input.parse_input_event(e)
+	await frame()
+
+
+func slide(at: Vector2, i: int) -> void:
+	var e: InputEventScreenDrag = InputEventScreenDrag.new()
+	e.position = get_viewport().get_screen_transform() * at
+	e.index = i
+	Input.parse_input_event(e)
+	await frame()

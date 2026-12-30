@@ -743,6 +743,8 @@ func _cam(k: float) -> void:
 
 const SKY: Array = [[0, "#1b2140", "#6a7ac0", 0.28, 0.5], [330, "#3a3a5e", "#b09ac0", 0.4, 0.55], [420, "#c8a890", "#ffd9a8", 0.95, 0.75], [600, "#a8c4d8", "#fff2dc", 1.2, 0.85], [960, "#b8c0b8", "#ffe8c0", 1.15, 0.8], [1080, "#c08868", "#ffa868", 0.95, 0.68], [1170, "#4a3a5e", "#a884b8", 0.45, 0.55], [1230, "#1b2140", "#7f90d8", 0.32, 0.5], [1440, "#161b36", "#7f90d8", 0.3, 0.48]]
 
+const LOW_SUN: float = 2.6      # 實測各地點後，讓高低畫質亮度一致
+
 func _light(k: float) -> void:
 	var m: float = float(Game.st["minutes"])
 	var a: Array = SKY[0]
@@ -770,6 +772,8 @@ func _light(k: float) -> void:
 	elif data.has("fog"):
 		bg = bg.lerp(Color(data["fog"]) * se, 0.6)
 		env.fog_light_color = bg
+	if Settings.low:      # 沒有陰影的光源疊加方式不同，會偏暗，補回來
+		se = se * LOW_SUN
 	env.background_color = env.background_color.lerp(bg, k)
 	env.ambient_light_color = env.ambient_light_color.lerp(amb, k)
 	env.ambient_light_energy = lerpf(env.ambient_light_energy, ae, k)

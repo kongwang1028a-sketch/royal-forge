@@ -1,9 +1,11 @@
 extends Node
 ## 鍛造室檢視：-- 輸出檔前綴
 func _ready() -> void:
+	Settings.values["quality"] = "low" if OS.has_environment("LOW") else "high"
+	Settings._apply()
 	var w: ForgeWorld = ForgeWorld.new()
 	add_child(w)
-	for id: String in ["furnace", "anvil", "quench", "grind"]:
+	for id: String in ["furnace", "anvil"]:
 		w.spot = id
 		w.steel.visible = true
 		w.set_shape("sword", 0.7)
