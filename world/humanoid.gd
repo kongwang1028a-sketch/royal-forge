@@ -600,7 +600,7 @@ func _plates(d: ClothRig.Def, trim: Color, w: float) -> void:
 	s.kind = Sculpt.METAL
 	for i: int in 6:
 		var a: float = TAU * (i + 0.5) / 6.0
-		if absf(a - PI / 2.0) < 0.1:
+		if absf(a - PI / 2.0) < 0.1 or _d.has("cape") and sin(a) < -0.1:      # 前方是布片；背後有披風就不需要
 			continue
 		var o: Vector3 = Vector3(cos(a) * 0.158 * w, 0.075, sin(a) * 0.134 * w)
 		var e: Vector3 = Vector3(cos(a) * 0.205 * w, -0.13, sin(a) * 0.18 * w)
@@ -647,7 +647,7 @@ func _cape(d: ClothRig.Def) -> void:
 		for i: int in 6:
 			p.append(surf.call(k / 3.0 - 1.0, i / 5.0))
 		chains.append(p)
-	var g: int = d.group(chains, false, Vector2(0.1, 0.012), 0.9, func(v: Vector3) -> float:
+	var g: int = d.group(chains, false, Vector2(0.1, 0.012), 1.5, func(v: Vector3) -> float:
 		var q: float = clampf((0.43 - v.y) / len_, 0.0, 1.0)
 		var hw: float = lerpf(0.17 * w, 0.3 * w, pow(q, 0.7))
 		return (asin(clampf(v.x / hw * sin(1.25), -1.0, 1.0)) / 1.25 + 1.0) * 3.0)
@@ -1260,9 +1260,9 @@ func animate(dt: float, speed: float = 1.0) -> void:
 			var e: float = smoothstep(0.0, 1.0, progress)
 			var mid: Vector3 = Vector3(0, 0.62, 0) * body.scale.x
 			body.rotation.x = e * TAU
-			body.position = Vector3(0, mid.y - 0.06 * sin(progress * PI), 0) - body.basis.orthonormalized() * mid
-			lean = 0.75
-			nod = 0.6
+			body.position = Vector3(0, mid.y + 0.15 * sin(progress * PI) - 0.3 * exp(-pow((progress - 0.72) / 0.13, 2.0)), 0) - body.basis.orthonormalized() * mid
+			lean = 1.05
+			nod = 0.95
 			ll = -1.7
 			lr = -1.7
 			kl = 2.0
@@ -1360,6 +1360,7 @@ func _simulate(dt: float) -> void:
 		if r.get_parent() == head:
 			solids = [[hc + Vector3(0, -0.01, 0), hc + Vector3(0, 0.01, 0), 0.226 * sc], chest, shoulders]
 		elif r.def.groups[0]["n"] == 7:      # 披風
-			solids = legs + [chest, shoulders]
+			var armor: float = 1.0 if _d.get("armor", false) else 0.85
+			solids = [[tt * Vector3(0, 0.12, 0), tt * Vector3(0, 0.32, 0), 0.19 * w * sc * armor], [tt * Vector3(0, -0.12, 0), tt * Vector3(0, 0.05, 0), 0.232 * w * sc * armor], shoulders, legs[0], legs[2]]
 		r.simulate(owed, solids, global_position.y + 0.015)
 	owed = 0.0

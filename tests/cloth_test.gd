@@ -19,7 +19,7 @@ func _ready() -> void:
 			h.rotation.y = 2.6 * sin(i * 0.05)
 			h.position += h.global_basis.z * ({"run": 5.4, "walk": 3.6, "roll": 6.0}.get(h.mode, 0.0) as float) / 60.0
 			if i == 350: h.position += Vector3(30, 0, 0)
-			cam.position = h.position + Vector3(0, 8, 8)
+			cam.look_at_from_position(h.position + Vector3(0, 8, 8), h.position)
 			var t0: int = Time.get_ticks_usec()
 			h.animate(1.0 / 60.0)
 			us += Time.get_ticks_usec() - t0
@@ -37,7 +37,7 @@ func _ready() -> void:
 						var m: Vector3 = r.p[k] - a - ab * clampf((r.p[k] - a).dot(ab) / ab.length_squared(), 0, 1)
 						if m.length() < 0.085 * h.body.scale.x: inside += 1
 		print("%s 質點 %d　最大位移 %.2f　插入腿 %.1f%%　每幀 %.0f µs" % [id, h.rigs.reduce(func(x: int, r: ClothRig) -> int: return x + r.p.size(), 0), worst, 100.0 * inside / maxi(total, 1), us / float(n)])
-		if worst > 1.8 or inside > total * 0.05: bad += 1
+		if total + int(worst * 1000) == 0 or worst > 1.8 or inside > total * 0.05: bad += 1
 		h.free()
 	print("不合格 %d" % bad)
 	get_tree().quit(bad)

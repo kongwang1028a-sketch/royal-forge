@@ -145,7 +145,7 @@ func simulate(dt: float, solids: Array, floor_y: float) -> void:
 
 
 func _step(h: float, A: Transform3D, solids: Array, floor_y: float) -> void:
-	var damp: float = pow(0.9, h * 60.0) * h / last_h
+	var damp: float = pow(0.962, h * 60.0) * h / last_h
 	last_h = h
 	var k60: float = h * 60.0
 	var B: Basis = A.basis
@@ -192,6 +192,8 @@ func _step(h: float, A: Transform3D, solids: Array, floor_y: float) -> void:
 						v += m.normalized() * r2 - (v - a - ab * clampf((v - a).dot(ab) / ab.length_squared(), 0.0, 1.0))
 				var up: Vector3 = p[k - 1]
 				v = up + (v - up).normalized() * (B * (rest[k] - rest[k - 1])).length()
+				if cn == 7:      # 披風有重量，跑再快也不會翻過肩膀
+					v.y = minf(v.y, up.y - 0.3 * v.distance_to(up))
 				if v.y < floor_y:
 					v.y = floor_y
 				p[k] = v
