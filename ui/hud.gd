@@ -27,6 +27,9 @@ var combat_only: Array[Control] = []
 var typing: float = -1.0
 var talking: bool = false
 var docks: Dictionary = {}
+var map: MiniMap
+var face: TextureRect
+var face_key: String = ""
 
 
 func _ready() -> void:
@@ -78,6 +81,8 @@ func _ready() -> void:
 	for l: Label in [clock, gold, objective]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		right.add_child(l)
+	map = MiniMap.new()
+	right.add_child(map)
 	place = UiKit.label("", 66, UiKit.INK, UiKit.serif(), true)
 	place.modulate.a = 0.0
 	UiKit.dock(root, place, C, B, [0, 250, 0, 0])
@@ -106,9 +111,20 @@ func _ready() -> void:
 	dialog.custom_minimum_size = Vector2(1180, 210)
 	dialog.visible = false
 	UiKit.dock(root, dialog, C, E, [0, 0, 0, 44])
+	var dh: HBoxContainer = HBoxContainer.new()
+	dh.add_theme_constant_override("separation", 22)
+	dialog.add_child(dh)
+	face = TextureRect.new()
+	face.custom_minimum_size = Vector2(158, 158)
+	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	face.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	face.visible = false
+	dh.add_child(face)
 	var dv: VBoxContainer = VBoxContainer.new()
 	dv.add_theme_constant_override("separation", 10)
-	dialog.add_child(dv)
+	dv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dh.add_child(dv)
 	d_name = UiKit.label("", 30, UiKit.HOT, UiKit.serif())
 	dv.add_child(d_name)
 	d_text = UiKit.label("", 28, UiKit.INK)
@@ -220,6 +236,9 @@ func fade_to(a: float, time: float = 0.35) -> void:
 
 func refresh(stage: Stage) -> void:
 	var s: Dictionary = Game.st
+	map.show_for(stage)
+	if dialog.visible:
+		map.visible = false
 	clock.text = "第 %d 天　%s%s" % [s["day"], Game.clock_text(), "　夜" if Game.is_night() else ""]
 	gold.text = "%d G" % s["gold"]
 	objective.text = Story.objective()
@@ -231,7 +250,7 @@ func refresh(stage: Stage) -> void:
 	_bar("food", s["food"], 100.0)
 	var w: Dictionary = Game.equipped()
 	weapon.text = "武器　空手" if w.is_empty() else "武器　%s　耐久 %d" % [Game.weapon_name(w), w["durability"]]
-	potion.text = "藥水　%d%s%s" % [s["potions"], "" if Settings.touch else "（%s）" % Controls.key_name("potion"), "　舉盾中" if stage.player.shield else ""]
+	potion.text = "藥水　%d%s%s" % [s["potions"], "" if Settings.touch else "（%s）" % Controls.key_name("potion"), ("　舉盾中" if stage.player.shield else "") + ("　看破！" if stage.player.see_t > 0.0 else "")]
 	log_box.visible = not dialog.visible
 	var b: Variant = stage.boss
 	boss_box.visible = b != null and is_instance_valid(b) and not b.dead and b.state != "idle" and not dialog.visible
@@ -253,9 +272,17 @@ func set_prompt(text: String) -> void:
 
 
 # ---- 對話 ----
-func say(speaker: String, text: String) -> void:
+func say(speaker: String, text: String, look: Dictionary = {}) -> void:
+	show_line(speaker, text, look)
+	Audio.play("page", -14.0, randf_range(0.95, 1.1))
+	await advanced
+
+
+## 只顯示一句話，不等待（後面接選項時用）
+func show_line(speaker: String, text: String, look: Dictionary = {}) -> void:
 	dialog.visible = true
 	talking = true
+	_face(speaker, look)
 	d_name.text = speaker
 	d_name.visible = speaker != ""
 	d_name.add_theme_color_override("font_color", Story.speaker_color(speaker))
@@ -263,8 +290,22 @@ func say(speaker: String, text: String) -> void:
 	d_text.add_theme_color_override("font_color", UiKit.INK if speaker != "" else Color("#d8c8b4"))
 	d_text.visible_ratio = 0.0
 	typing = 0.0
-	Audio.play("page", -14.0, randf_range(0.95, 1.1))
-	await advanced
+
+
+func _face(speaker: String, look: Dictionary) -> void:
+	if look.is_empty():
+		for id: String in Story.PEOPLE:
+			if Story.PEOPLE[id]["name"] == speaker:
+				look = Story.PEOPLE[id]
+	face_key = speaker
+	var t: Texture2D = null
+	if Plus.on("face") and not look.is_empty():
+		t = Portrait.of(self, speaker, look, func() -> void:
+			if face_key == speaker and dialog.visible:
+				_face(speaker, look))
+	face.texture = t
+	face.visible = t != null
+	d_text.custom_minimum_size.x = 950 if t else 1130
 
 
 func choose(options: Array) -> int:

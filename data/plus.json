@@ -1,0 +1,45 @@
+{
+"infuse":{
+ "wolf_fang":{"n":3,"gold":40,"name":"狼牙","color":"#fff0c0","desc":"15% 機率會心一擊，傷害 1.8 倍。"},
+ "slime_gel":{"n":5,"gold":30,"name":"黏膠","color":"#7ee0a8","desc":"武器耐久的損耗減半。"},
+ "hide":{"n":3,"gold":30,"name":"纏柄","color":"#e0b48a","desc":"攻擊消耗的體力 −15%。"},
+ "shell":{"n":3,"gold":50,"name":"岩殼","color":"#d0b898","desc":"更容易讓敵人失去平衡，效果 +40%。"},
+ "night_crystal":{"n":2,"gold":90,"name":"夜晶","color":"#b08cff","desc":"造成傷害的 6% 會回復成生命。"},
+ "moss":{"n":4,"gold":60,"name":"毒苔","color":"#b8f060","desc":"命中後持續中毒 5 秒。"},
+ "thorn":{"n":4,"gold":70,"name":"荊棘","color":"#8fd070","desc":"對頭目與菁英魔物的傷害 +15%。"},
+ "ice_crystal":{"n":3,"gold":80,"name":"寒霜","color":"#9adcff","desc":"命中後，敵人的移動變慢 2 秒。"},
+ "frost_horn":{"n":3,"gold":80,"name":"霜角","color":"#d8ecff","desc":"重擊與武器技的傷害 +20%。"},
+ "black_scale":{"n":3,"gold":90,"name":"黑鱗","color":"#a08cb8","desc":"裝備時受到的傷害 −15%。"},
+ "ember_stone":{"n":3,"gold":100,"name":"餘燼","color":"#ff8a3c","desc":"命中後燃燒 3 秒，傷害比毒更高。"}
+},
+"fame":[[0,"無名小店"],[30,"街坊的武器店"],[90,"西街名店"],[200,"王都名匠"],[400,"傳說的鐵鎚"]],
+"guests":[
+ {"name":"年輕傭兵","look":{"outfit":"fighter","male":true,"hair":"#6a4a30","style":"short","top":"#8a4a38","bottom":"#4a3c38","trim":"#c89a5a","eye":"#5a6a3a"},"wants":[["第一次接護衛的工作，不想在半路上斷了武器。",["sword","axe"],"tough",50],["別人都說長一點的比較安全……是真的嗎？",["spear"],"tough",47]]},
+ {"name":"旅行商人","look":{"outfit":"messenger","male":true,"hair":"#3a2c28","style":"short","top":"#3f6a6a","bottom":"#cdbb98","trim":"#e0b050","eye":"#4a3a2a","hat":"feather"},"wants":[["要走一個月的山路，路上沒地方磨刀。小把的就好。",["dagger"],"sharp",68],["北邊的礦村託我帶工具，摔不壞最重要。",["pickaxe","axe"],"tough",50]]},
+ {"name":"獵戶","look":{"outfit":"hunter","male":true,"hair":"#5a3a28","style":"short","top":"#6a7a44","sleeve":"#8a8a58","bottom":"#5a4632","trim":"#b86a3a","glove":"#6a4630","boot":"#6a4630","eye":"#5a4a2a"},"wants":[["鈍刀剝皮會傷到皮子，價錢就差一半。",["dagger"],"sharp",70],["角狼撲過來以前，我想先碰到牠。",["spear"],"sharp",62]]},
+ {"name":"伐木工","look":{"outfit":"fighter","male":true,"hair":"#8a5a3a","style":"bald","beard":true,"wide":1.2,"top":"#9a5a3a","bottom":"#4a4238","trim":"#6a5a44","eye":"#5a4a3a","scale":1.08},"wants":[["老橡樹砍到一半，斧刃就崩了。這次要韌的。",["axe"],"tough",52],["一天要砍三十棵。越利，我越早回家。",["axe"],"sharp",64]]},
+ {"name":"礦工","look":{"outfit":"guard","male":true,"hair":"#4a3a30","style":"short","top":"#7a6a54","bottom":"#4a4238","trim":"#a88a5a","hat":"kettle","eye":"#4a4a4a","boot":"#4a4038"},"wants":[["新的礦脈很硬，敲彎沒關係，不能斷。",["pickaxe"],"tough",52],["坑道很窄，要一把短的，硬到能撬開石縫。",["dagger","pickaxe"],"hrc",51]]},
+ {"name":"貴族少爺","look":{"outfit":"noble","male":true,"hair":"#e0c878","style":"short","top":"#5a6ab0","bottom":"#3a3a58","trim":"#f0d080","eye":"#4a6ac0"},"rich":1.25,"wants":[["生日宴會要佩劍。不求好用，但是行家看了要點頭。",["sword"],"grade","A"],["牆上想掛點什麼。最好是全王都找不到第二把的。",["sword","axe","spear"],"grade","S"]]},
+ {"name":"老騎士","look":{"outfit":"knight","armor":true,"male":true,"hair":"#c8c8cc","style":"short","beard":true,"metal":"#9aa4b0","top":"#5a5a68","bottom":"#3a3a48","trim":"#a08a5a","glove":"#59647a","boot":"#59647a","eye":"#5a6a7a"},"rich":1.1,"wants":[["你祖父打的劍，我用了一輩子。看看妳的。",["sword"],"tough",48],["鎧甲一年比一年厚，劍得更硬才行。",["sword","spear"],"hrc",55]]},
+ {"name":"廚娘","look":{"outfit":"baker","hair":"#c87a4a","style":"bun","top":"#e8a8a0","bottom":"#8a5a5a","trim":"#c8563a","hat":"chef","eye":"#6a4a2a"},"wants":[["切魚要一刀到底，刀一鈍，魚就爛了。",["dagger"],"sharp",72],["冷凍的肉硬得像石頭，要有把敲得動的。",["axe","dagger"],"hrc",51]]},
+ {"name":"見習修女","look":{"outfit":"robe","hair":"#d8b8a0","style":"long","hair_len":0.4,"top":"#eef0f4","bottom":"#c8ccd8","trim":"#b8c4dc","sash":"#7a9ac0","hat":"veil","eye":"#5a7a9a"},"wants":[["要獻給教堂的長槍。不會拿來打仗，請做得端正一點。",["spear"],"grade","B"],["後院的藤蔓長得好快……有利一點的小刀嗎？",["dagger"],"sharp",62]]},
+ {"name":"冒險者","look":{"outfit":"hunter","hair":"#7a4ab0","style":"tail","top":"#a04a5a","sleeve":"#d8c0a8","bottom":"#4a3a48","trim":"#e0b050","glove":"#5a3a30","boot":"#5a3a30","eye":"#b04a6a"},"rich":1.1,"wants":[["聽說北邊的魔物殼很硬。普通的刀會彈開。",["sword","axe"],"hrc",54],["我靠速度吃飯。輕的、利的，其他不重要。",["dagger","sword"],"sharp",74]]},
+ {"name":"農夫","look":{"outfit":"messenger","male":true,"hair":"#9a6a3a","style":"messy","top":"#8a9a5a","bottom":"#7a6040","trim":"#b89a5a","eye":"#6a5a3a"},"rich":0.85,"wants":[["史萊姆又跑進菜園了。便宜耐用的就好。",["spear","axe","pickaxe"],"tough",46],["田裡全是石頭，鋤頭都彎了。",["pickaxe"],"tough",50]]},
+ {"name":"學院學生","look":{"outfit":"coat","hair":"#4a6a9a","style":"braid","top":"#4a5a8a","bottom":"#3a3a4a","trim":"#d8c070","hat":"glasses","boot":"#4a3a30","eye":"#4a7ac0"},"rich":0.9,"wants":[["論文要用的樣本。教授說硬度要夠高才量得準。",["dagger","sword"],"hrc",56],["實習要採化石，敲的時候不能震碎。",["pickaxe"],"sharp",55]]}
+],
+"feats":[
+ ["first_s","名匠之路","打出一把 S 級武器","s",1],["ten","熟能生巧","打造 10 把武器","forged",10],["thirty","不熄的爐火","打造 30 把武器","forged",30],["all_kinds","五種兵器","五種武器都打造過","kinds",5],
+ ["infuse1","鑲上獠牙","第一次鑲嵌魔物素材","infuse",1],["infuse5","素材收藏家","用過 5 種不同的鑲嵌","infuse_kinds",5],
+ ["sold10","開張大吉","賣出 10 把武器","sold",10],["sold50","門庭若市","賣出 50 把武器","sold",50],["match10","知人善任","親自接待時，10 次推薦到最合適的武器","match",10],["haggle5","精打細算","開高價成交 5 次","haggle",5],
+ ["fame2","西街名店","名聲達到 90","fame",90],["fame4","傳說的鐵鎚","名聲達到 400","fame",400],
+ ["see1","看破","第一次在最後一刻閃過攻擊","see",1],["see30","心如止水","看破 30 次","see",30],["crit10","處決者","處決 10 次","crit",10],["skill20","奧義","使出 20 次武器技","skill",20],
+ ["kill50","獵人","打倒 50 隻魔物","kills",50],["kill200","魔物剋星","打倒 200 隻魔物","kills",200],["elite1","強敵","打倒第一隻菁英魔物","elite",1],["elite10","百戰","打倒 10 隻菁英魔物","elite",10],
+ ["bounty1","懸賞獵人","完成第一張懸賞","bounty",1],["bounty15","王都的依靠","完成 15 張懸賞","bounty",15],
+ ["trial5","夢中之劍","劍之試煉撐過第 5 波","trial",5],["trial15","劍聖","劍之試煉撐過第 15 波","trial",15],
+ ["friend","推心置腹","任何一位常客的好感度達到 75","friend",75],["ending","公主回來了","打倒魔王，完成故事","ending",1],["cycle","再走一次","開始二周目","cycle",1]
+],
+"boons":{
+ "atk":["利刃","攻擊力 +15%"],"heavy":["重鎚","重擊與武器技傷害 +25%"],"hp":["壯膽","生命上限 +25，並回復 25"],"regen":["長息","體力恢復速度 +25%"],
+ "leech":["飲血","每次命中回復 2 點生命"],"guard":["鐵皮","受到的傷害 −12%"],"see":["明鏡","看破後的反擊傷害 +30%，時間更長"],"charge":["急蓄","武器技的蓄力時間 −30%"],
+ "potion":["靈藥","立刻多 2 瓶藥水"],"burn":["烙印","命中附加燃燒"]}
+}

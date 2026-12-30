@@ -34,6 +34,7 @@ static func load_json(n: String) -> Variant:
 func _ready() -> void:
 	rng.randomize()
 	new_game()
+	backup_old()
 
 
 func new_game() -> void:
@@ -47,6 +48,7 @@ func new_game() -> void:
 		"checkpoint": {"stage": "town", "spawn": "church"}, "debt_days": 0, "companion": "", "party": [], "kills": {},
 		"mined": {}, "slain": {}, "stage": "shop", "spawn": "bed", "uid": 0, "sold": 0, "sold_quality": 0.0, "history": [], "play_seconds": 0.0,
 	}
+	st.merge(Plus.fresh())
 	for a: Array in s["ingots"]:
 		add_ingot(a[0], a[1], a[2])
 	for id: String in customers:
@@ -258,7 +260,8 @@ func weapon_name(w: Dictionary) -> String:
 
 
 func weapon_stats(w: Dictionary) -> String:
-	return "硬度 %.1f　韌性 %.1f　鋒利 %.1f\n攻擊 %.1f　耐久 %d／%d　品質 %.1f　估價 %d G" % [w["hrc"], w["toughness"], w["sharpness"], attack_of(w), w["durability"], durability_max(w), w["quality"], w["price"]]
+	var inf: String = Plus.infuse_id(w)
+	return "硬度 %.1f　韌性 %.1f　鋒利 %.1f\n攻擊 %.1f　耐久 %d／%d　品質 %.1f　估價 %d G" % [w["hrc"], w["toughness"], w["sharpness"], attack_of(w), w["durability"], durability_max(w), w["quality"], w["price"]] + ("" if inf == "" else "\n鑲嵌【%s】%s" % [Plus.data["infuse"][inf]["name"], Plus.data["infuse"][inf]["desc"]])
 
 
 func durability_max(w: Dictionary) -> int:
@@ -276,7 +279,9 @@ func attack_of(w: Dictionary) -> float:
 
 func wear(n: int) -> void:
 	var w: Dictionary = equipped()
-	if w.is_empty() or int(w["durability"]) <= 0:
+	if w.is_empty() or int(w["durability"]) <= 0 or st["stage"] == "trial":
+		return
+	if Plus.infuse_id(w) == "slime_gel" and randf() < 0.5:
 		return
 	w["durability"] = maxi(0, int(w["durability"]) - n)
 	if int(w["durability"]) == 0:
@@ -509,6 +514,15 @@ func save_to(slot: String) -> bool:
 			d.remove(path + ".bak")
 		d.rename(path, path + ".bak")
 	return d.rename(path + ".tmp", path) == OK
+
+
+## 第一次執行 1.1 版時，把舊版最新的存檔另存一份，退回舊版時可以接著玩
+func backup_old() -> void:
+	if FileAccess.file_exists(save_dir + "/before_1.json"):
+		return
+	var s: String = latest_save()
+	if s != "" and not read_save(s).has("fame"):
+		DirAccess.copy_absolute("%s/%s.json" % [save_dir, s], save_dir + "/before_1.json")
 
 
 func read_save(slot: String, suffix: String = "") -> Dictionary:

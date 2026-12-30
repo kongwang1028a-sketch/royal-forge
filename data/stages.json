@@ -6,7 +6,7 @@
  "spawns":{"shop":[-2,-5.6],"gate":[19,0.8],"church":[-13,-5.4],"center":[0,1]},
  "houses":[[-1,-9.5,6.5,5,3.4,"#c9a987","#8a3f32","武器店"],[-12,-9.5,7,5,4.4,"#d8d2c4","#4b5a78","教堂"],[-19,-1,5,5,3.2,"#b99b7c","#6d4d33",""],[-9.5,8.8,7,5,3.2,"#d0b08a","#9a5a34","餐廳"],[8,-10,8,5,3.8,"#b8b0a4","#3f5e58","圖書館"],[8,9,6,5,3.2,"#c0a488","#7a4438",""],[16.5,-9.5,6,5,3.6,"#a8a4a6","#454a60","騎士團"]],
  "props":[["fountain",1,1],["stall",7.5,3.0],["wallgate",21.4,0]],
- "interact":[{"t":"exit","p":[-2.7,-6.5],"to":"shop","spawn":"door","text":"進入武器店"},{"t":"church","p":[-13.8,-6.4],"text":"教堂：禱告與存檔"},{"t":"restaurant","p":[-11.3,5.6],"text":"餐廳"},{"t":"merchant","p":[7.5,1.6],"text":"雜貨商人"},{"t":"gate","p":[20.4,0],"text":"城門"}]},
+ "interact":[{"t":"exit","p":[-2.7,-6.5],"to":"shop","spawn":"door","text":"進入武器店"},{"t":"church","p":[-13.8,-6.4],"text":"教堂：禱告與存檔"},{"t":"restaurant","p":[-11.3,5.6],"text":"餐廳"},{"t":"merchant","p":[7.5,1.6],"text":"雜貨商人"},{"t":"gate","p":[20.4,0],"text":"城門"},{"t":"board","p":[9.6,-5.6],"text":"懸賞板"}]},
 "field":{"name":"王都近郊","size":[60,44],"ground":"#5f7a4c","music":"field","tree":"oak","rock":"#7f7b76",
  "spawns":{"gate":[-26,0],"camp":[2,3],"north":[14,-16]},"scatter":[70,26],"seed":3,
  "interact":[{"t":"exit","p":[-28.5,0],"to":"town","spawn":"gate","text":"回王都","cost":"travel"},{"t":"campfire","p":[2,1.5],"text":"營火"},{"t":"bossgate","p":[14,-19.5],"to":"golem","text":"礦坑入口","flag":"golem_open","locked":"入口被落石封住了。裡面傳來很低的聲音。"}],
@@ -39,6 +39,8 @@
  "spawns":{"gate":[-20,0],"north":[18,0]},"scatter":[0,0],"seed":21,"swords":true,
  "interact":[{"t":"exit","p":[-22,0],"to":"waste","spawn":"north","text":"回焦土荒原"},{"t":"camp","p":[-16,-4],"text":"熄滅的火盆（營地）"},{"t":"bossgate","p":[21.5,0],"to":"king","text":"王座之間"}],
  "enemies":[["soldier",-6,-3],["emberling",-2,4],["soldier",5,3],["soldier",7,-3],["emberling",13,0]]},
+"trial":{"name":"劍之試煉","size":[30,26],"ground":"#2c3048","cave":"#3a4060","music":"wild","tree":"none","rock":"#454c6c","dark":true,
+ "spawns":{"door":[0,6]},"scatter":[0,0],"seed":29,"swords":true,"interact":[{"t":"wake","p":[0,11.6],"text":"從夢中醒來"}],"enemies":[]},
 "king":{"name":"王座之間","size":[32,28],"ground":"#2f2836","cave":"#3b3244","music":"king","tree":"none","rock":"#4b4354","dark":true,"parent":"castle","back":"north",
  "spawns":{"door":[0,10]},"scatter":[0,0],"seed":23,"swords":true,"interact":[{"t":"exit","p":[0,13],"to":"castle","spawn":"north","text":"退回長廊"}],"enemies":[["king",0,-6]]}
 }

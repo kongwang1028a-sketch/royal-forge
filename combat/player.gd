@@ -26,6 +26,12 @@ var running: bool = false
 var whoosh: bool = false
 var lit: bool = false
 var tired_t: float = 0.0
+var held: bool = false      # 重擊鍵還按著
+var charge: float = 0.0     # 蓄力秒數
+var full: bool = false      # 蓄滿，放開就使出武器技
+var see_t: float = 0.0      # 看破後的反擊時間
+var step_n: int = 0
+var ring: MeshInstance3D    # 腳下的蓄力圈
 var winded: bool = false    # 跑到只剩翻滾的體力：先改用走的，回到四成再跑
 
 
@@ -42,6 +48,13 @@ func _init() -> void:
 	arc_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	arc_mesh.position.y = 0.85
 	add_child(arc_mesh)
+	ring = MeshInstance3D.new()
+	ring.mesh = Kit.fan(1.0, 360, 0.9)
+	ring.material_override = Kit.mat(Color(1, 0.75, 0.4, 0.8))
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.position.y = 0.06
+	ring.visible = false
+	add_child(ring)
 	radius = 0.38
 	refresh_weapon()
 	stamina = Game.max_stamina()
@@ -51,6 +64,8 @@ func refresh_weapon() -> void:
 	var w: Dictionary = Game.equipped()
 	recipe = w.get("recipe", "")
 	h.hold("" if stage and stage.safe and stage.data.get("indoor", false) else recipe)
+	var inf: String = Plus.infuse_id(w)
+	h.glint = Color("#dfeaff") if inf == "" else Color(Plus.data["infuse"][inf]["color"])
 
 
 func w_cfg() -> Dictionary:
@@ -58,10 +73,12 @@ func w_cfg() -> Dictionary:
 
 
 func invulnerable() -> bool:
-	return mercy > 0.0 or state == "roll" and time >= 3 * F and time <= 15 * F
+	return mercy > 0.0 or state == "roll" and time >= 3 * F and time <= 15 * F or state == "skill" and recipe in ["dagger", "spear"] and time < 0.24
 
 
 func use(cost: float) -> bool:
+	if state != "roll" and buffer != "roll" and Plus.infuse_id(Game.equipped()) == "hide":
+		cost *= 0.85
 	if stamina <= 0.0:
 		if tired_t <= 0.0 and stage:      # 沒反應時要讓人知道為什麼
 			tired_t = 0.8
@@ -81,6 +98,7 @@ func update(dt: float, move: Vector3, want_run: bool) -> void:
 	time += dt
 	mercy -= dt
 	tired_t -= dt
+	see_t -= dt
 	flash = maxf(0.0, flash - dt * 4.0)
 	if (flash > 0.55) != lit:
 		lit = flash > 0.55
@@ -88,7 +106,7 @@ func update(dt: float, move: Vector3, want_run: bool) -> void:
 	knock(dt)
 	regen_wait -= dt
 	if regen_wait <= 0.0:
-		stamina = minf(Game.max_stamina(), stamina + float(cfg["regen"]) * dt)
+		stamina = minf(Game.max_stamina(), stamina + float(cfg["regen"]) * (1.0 + 0.25 * stage.boon("regen")) * dt)
 	buffer_t -= dt
 	if buffer_t <= 0.0 and state == "free":
 		buffer = ""
@@ -100,6 +118,7 @@ func update(dt: float, move: Vector3, want_run: bool) -> void:
 		"free": _free(dt, move, want_run)
 		"attack": _attack(dt, move)
 		"roll": _roll(dt)
+		"skill": _skill(dt)
 		"drink":
 			h.mode = "drink"
 			_step(move, float(cfg["walk"]) * 0.35, dt)
@@ -118,6 +137,10 @@ func update(dt: float, move: Vector3, want_run: bool) -> void:
 		"dead":
 			h.mode = "dead"
 			h.progress = clampf(time, 0.0, 1.0)
+	ring.visible = state == "attack" and held and charge > 0.08
+	if ring.visible:      # 往內收緊，蓄滿後變亮
+		ring.scale = Vector3.ONE * lerpf(1.7, 0.75, minf(1.0, charge / charge_need()))
+		ring.material_override = Kit.mat(Color(1, 0.97, 0.8, 0.95) if full else Color(1, 0.75, 0.4, 0.6))
 	h.animate(dt, 1.0)
 
 
@@ -178,6 +201,8 @@ func _act(move: Vector3) -> bool:
 			h.swing = combo
 			h.heavy = heavy and recipe != "spear"
 			whoosh = false
+			charge = 0.0
+			full = false
 		"roll":
 			if not use(float(cfg["roll_cost"])):
 				return false
@@ -203,7 +228,11 @@ func _attack(dt: float, move: Vector3) -> void:
 	var a: float = float(fr[0]) * sp
 	var b: float = a + float(fr[1]) * sp
 	var c: float = b + float(fr[2]) * sp
-	if time < a:
+	if heavy and held and not whoosh and recipe != "" and time >= a * 0.8 and charge < 2.2 and Plus.on("skill"):
+		_charge(dt, move, a)
+	elif full and not whoosh:
+		_start_skill()
+	elif time < a:
 		h.mode = "windup"
 	else:
 		if not whoosh:      # 風聲跟著揮出的瞬間，而不是按下的瞬間
@@ -233,6 +262,102 @@ func _attack(dt: float, move: Vector3) -> void:
 		_go("free")
 
 
+## 按住重擊：停在舉起的姿勢蓄力，可以慢慢轉向與移動
+func _charge(dt: float, move: Vector3, a: float) -> void:
+	time = a * 0.8
+	h.mode = "windup"
+	h.heavy = recipe != "spear"
+	charge += dt
+	regen_wait = 0.3
+	_step(move, float(cfg["walk"]) * 0.4, dt)
+	if not full and charge >= charge_need():
+		full = true
+		flash = 0.54      # 發亮但不觸發受擊的全白
+		stage.charged(position)
+		Settings.buzz(30)
+
+
+func charge_need() -> float:
+	return 0.55 * pow(0.7, stage.boon("charge"))
+
+
+func _start_skill() -> void:
+	full = false
+	use(12.0)
+	var aim: Enemy = lock if lock else stage.nearest_enemy(position, 6.0)
+	if aim:
+		snap_face(flat_to(aim.position))
+	_go("skill")
+	step_n = 0
+	Plus.bump("skill")
+	stage.number(position + Vector3(0, 1.1, 0), {"sword": "月牙斬", "dagger": "影襲", "spear": "穿雲突", "axe": "裂風迴旋", "pickaxe": "地脈震"}[recipe], h.glint, true)
+
+
+## 五種武器技。step_n 記住已經打出第幾下
+func _skill(dt: float) -> void:
+	var w: Dictionary = w_cfg()
+	var reach: float = float(w["reach"])
+	var hv: float = float(cfg["heavy_mult"])
+	var total: float = 0.62
+	h.mode = "swing"
+	h.progress = clampf(time / 0.16, 0.0, 1.0)
+	match recipe:
+		"sword":
+			if _beat(0, 0.0):
+				Audio.play("swing", 0.0, 0.6)
+			if _beat(1, 0.07):
+				stage.player_hit(reach * 1.15, float(w["arc"]), hv, true)
+				stage.wave(position, forward(), Game.attack_of(Game.equipped()) * 1.5, h.glint)
+		"dagger":
+			h.heavy = false
+			total = 0.52
+			if time < 0.22:
+				shift(forward() * 19.0 * dt)
+				h.swing = int(time / 0.07)
+				h.progress = fmod(time, 0.07) / 0.07
+			for i: int in 3:
+				if _beat(i, 0.05 + i * 0.075):
+					Audio.play("swing", -4.0, 1.25)
+					stage.player_hit(2.0, 360.0, 1.0, i == 2)
+		"spear":
+			h.mode = "stab"
+			total = 0.6
+			if time < 0.2:
+				shift(forward() * 23.0 * dt)
+			for i: int in 2:
+				if _beat(i, 0.05 + i * 0.12):
+					Audio.play("swing", -2.0, 0.8)
+					stage.player_hit(reach, 75.0, 1.45, true)
+		"axe":
+			total = 0.85
+			h.heavy = false
+			h.rotation.y = -TAU * 2.0 * smoothstep(0.0, 0.55, time)
+			h.progress = 0.55
+			if time < 0.5:
+				shift(forward() * 2.6 * dt)
+			for i: int in 2:
+				if _beat(i, 0.08 + i * 0.25):
+					Audio.play("swing", 0.0, 0.62)
+					stage.player_hit(reach * 1.2, 360.0, 1.35, true)
+		"pickaxe":
+			total = 0.8
+			if _beat(0, 0.08):
+				stage.player_hit(3.3, 360.0, 1.9, true)
+				stage.quake(position, 3.3)
+	if time > total:
+		h.rotation.y = 0.0
+		h.heavy = false
+		combo = 0
+		_go("free")
+
+
+func _beat(i: int, at: float) -> bool:
+	if step_n == i and time >= at:
+		step_n += 1
+		return true
+	return false
+
+
 func _roll(dt: float) -> void:
 	var total: float = float(cfg["roll"][2]) * F
 	h.mode = "roll"
@@ -246,7 +371,7 @@ func _roll(dt: float) -> void:
 func take(dmg: float, from: Vector3) -> bool:
 	if dead or invulnerable():
 		if not dead and state == "roll":
-			stage.dodged()
+			stage.dodged(time, from)
 		return false
 	if shield:
 		shield = false
@@ -255,6 +380,12 @@ func take(dmg: float, from: Vector3) -> bool:
 		return false
 	if Settings.values["half_damage"]:
 		dmg *= 0.5
+	if Plus.infuse_id(Game.equipped()) == "black_scale":
+		dmg *= 0.85
+	dmg *= pow(0.88, stage.boon("guard"))
+	h.rotation.y = 0.0
+	full = false
+	charge = 0.0
 	hp = maxf(0.0, hp - dmg)
 	flash = 1.0
 	stage.number(position, str(roundi(dmg)), Color("#ff7a66"))

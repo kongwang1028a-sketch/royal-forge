@@ -39,15 +39,38 @@ var core_mat: StandardMaterial3D
 var last_kind: int = -1
 var taunt: Node3D
 var taunt_t: float = 0.0
+var power: float = 1.0        # 傷害倍率：夜晚、菁英、周目、試煉
+var grow: float = 1.0         # 體型倍率
+var elite: String = ""
+var crit: bool = false        # 剛失去平衡，下一擊是處決
+var dot: float = 0.0          # 中毒或燃燒：每半秒的傷害
+var dot_t: float = 0.0
+var dot_tick: float = 0.0
+var dot_c: Color
 
 
-static func create(id_: String, night: bool) -> Enemy:
+## title 是 Plus.TITLES 的一項；hard 給試煉逐波加強：[生命倍率, 傷害倍率]
+static func create(id_: String, night: bool, title: Array = [], hard: Array = [1.0, 1.0]) -> Enemy:
 	var e: Enemy = Enemy.new()
 	e.id = id_
 	e.data = Game.enemies[id_]
 	e.boss = e.data.get("boss", false)
 	e.mult = float(Game.bal["night_mult"]) if night and not e.boss else 1.0
-	e.max_hp = float(e.data["hp"]) * e.mult
+	var c: int = Plus.cycle()
+	e.power = e.mult * (1.0 + 0.3 * c) * float(hard[1])
+	e.max_hp = float(e.data["hp"]) * e.mult * (1.0 + 0.6 * c) * float(hard[0])
+	if not title.is_empty():
+		var t: Dictionary = title[1]
+		e.elite = String(title[0]) + String(e.data["name"])
+		e.data = e.data.duplicate(true)
+		e.data["speed"] = float(e.data["speed"]) * float(t.get("speed", 1.05))
+		e.data["poise"] = float(e.data["poise"]) * float(t.get("poise", 1.4))
+		for a: Dictionary in e.data["attacks"]:
+			a["rec"] = float(a["rec"]) * float(t.get("rec", 0.9))
+		e.power *= 1.2 * float(t.get("dmg", 1.0))
+		e.max_hp *= 2.0 * float(t.get("hp", 1.0))
+		e.grow = 1.2 * float(t.get("size", 1.0))
+		e.data["radius"] = float(e.data["radius"]) * e.grow
 	e.hp = e.max_hp
 	e.radius = float(e.data["radius"])
 	e._build()
@@ -87,8 +110,13 @@ func _build() -> void:
 		meshes.append_array(human.parts)
 	bar = Node3D.new()
 	bar.position.y = {"slime": 1.5, "wolf": 1.9 * s, "rock": 2.0, "golem": 5.0, "treant": 5.6}.get(data["model"], 2.0 * s + 0.2)
+	bar.position.y *= grow
 	bar.visible = false
 	add_child(bar)
+	if elite != "":
+		Kit.label(self, elite, Vector3(0, bar.position.y + 0.42, 0), 40, Color("#ffd257"))
+		Kit.add(self, Kit.fan(radius + 0.45, 360, radius + 0.3), Kit.mat(Color(1, 0.8, 0.3, 0.75)), Vector3(0, 0.05, 0), Vector3.ZERO, false)
+	model.scale = Vector3.ONE * grow
 	if not boss:
 		Kit.add(bar, Kit.box(1.24, 0.15, 0.03), Kit.mat(Color("#1a1216"), 1, 0, 0.01), Vector3.ZERO, Vector3.ZERO, false)
 		bar_fill = Kit.add(bar, Kit.box(1.2, 0.11, 0.05), Kit.mat(Color("#e0573e"), 1, 0, 0.7), Vector3(0, 0, 0.02), Vector3.ZERO, false)
@@ -109,6 +137,15 @@ func update(dt: float) -> void:
 	taunt_t -= dt
 	flash = maxf(0.0, flash - dt * 5.0)
 	knock(dt)
+	if dot_t > 0.0 and not dead:
+		dot_t -= dt
+		dot_tick -= dt
+		if dot_tick <= 0.0:
+			dot_tick = 0.5
+			take(dot, position, false, true)
+			flash = 0.0
+			if dead:
+				return
 	bar.global_rotation = Vector3(-0.7, 0, 0)
 	var sp: float = float(data["speed"]) * (0.5 if slow_t > 0.0 else 1.0) * (1.15 if phase2 else 1.0)
 	var target: Node3D = taunt if taunt_t > 0.0 and is_instance_valid(taunt) else stage.player
@@ -142,7 +179,7 @@ func update(dt: float) -> void:
 			if time > 5.0 or dist > 16.0:
 				_go("chase")
 		"dead":
-			if id == "king":      # 魔王倒下後還要說話，不會消失
+			if id == "king" and stage.trial == null:      # 魔王倒下後還要說話，不會消失
 				human.mode = "kneel"
 				human.animate(dt)
 				_flash()
@@ -179,15 +216,15 @@ func _die(dt: float) -> void:
 		s.scale_amount_curve = cv
 		stage.add_child(s)
 		s.emitting = true
-		stage.get_tree().create_timer(3.0).timeout.connect(func() -> void:
-			if is_instance_valid(s):
-				s.queue_free())
+		var tw: Tween = s.create_tween()
+		tw.tween_interval(3.0)
+		tw.tween_callback(s.queue_free)
 	if human:
 		human.mode = "dead"
 		human.progress = minf(1.0, time * 1.1)
 		human.animate(dt)
 	elif data["model"] == "slime":
-		model.scale = model.scale.lerp(Vector3(1.5, 0.05, 1.5), 1.0 - exp(-9.0 * dt))
+		model.scale = model.scale.lerp(Vector3(1.5, 0.05, 1.5) * grow, 1.0 - exp(-9.0 * dt))
 	else:
 		var side: float = 1.45 if data["model"] == "wolf" else 0.35
 		model.rotation.z = lerpf(model.rotation.z, side, 1.0 - exp(-7.0 * dt))
@@ -342,7 +379,7 @@ func _wind(dt: float, target: Node3D) -> void:
 			var n: int = int(atk["count"])
 			for i: int in n:
 				var a: float = yaw + deg_to_rad((i - (n - 1) / 2.0) * 16.0)
-				stage.shoot(position + Vector3(sin(a), 0, cos(a)) * (radius + 0.4), Vector3(sin(a), 0, cos(a)) * float(atk["speed"]), float(atk["size"]), float(atk["dmg"]) * mult, Color(data["color"]).lightened(0.3))
+				stage.shoot(position + Vector3(sin(a), 0, cos(a)) * (radius + 0.4), Vector3(sin(a), 0, cos(a)) * float(atk["speed"]), float(atk["size"]), float(atk["dmg"]) * power, Color(data["color"]).lightened(0.3))
 
 
 func _active(dt: float) -> void:
@@ -368,9 +405,9 @@ func _active(dt: float) -> void:
 						ok = ok or f.position.distance_to(s) < size + f.radius * 0.5
 			if ok and f == stage.player:
 				hit = true
-				f.take(float(atk["dmg"]) * mult, position)
+				f.take(float(atk["dmg"]) * power, position)
 			elif ok:
-				f.take(float(atk["dmg"]) * mult, position)
+				f.take(float(atk["dmg"]) * power, position)
 	if time >= total:
 		if atk.has("next"):
 			begin(data["attacks"][int(atk["next"])])
@@ -389,7 +426,7 @@ func take(dmg: float, _from: Vector3, heavy: bool = false, quiet: bool = false) 
 	wake()
 	hp -= dmg
 	flash = 1.0
-	stage.number(position + Vector3(0, bar.position.y - 1.6, 0), str(maxi(1, roundi(dmg))), Color("#fff0c8") if not quiet else Color("#bfe0ff"), heavy)
+	stage.number(position + Vector3(0, bar.position.y - 1.6, 0), str(maxi(1, roundi(dmg))), (Color("#fff0c8") if not quiet else Color("#bfe0ff")) if dot_tick < 0.49 or not quiet else dot_c, heavy)
 	if bar_fill:
 		bar_fill.scale.x = maxf(0.001, hp / max_hp)
 		bar_fill.position.x = -0.6 * (1.0 - bar_fill.scale.x)
@@ -412,9 +449,18 @@ func take(dmg: float, _from: Vector3, heavy: bool = false, quiet: bool = false) 
 		_go("flee")
 
 
+func burn(d: float, t: float, c: Color) -> void:
+	if dot_t <= 0.0:
+		dot_tick = 0.5
+	dot = maxf(1.0, d)
+	dot_t = t
+	dot_c = c
+
+
 func interrupt() -> void:
 	clear_warn()
 	poise = 0.0
+	crit = true
 	_go("stagger")
 	Audio.play("stagger", -4.0)
 	stage.number(position + Vector3(0, 0.6, 0), "失去平衡！", Color("#ffd257"))
@@ -456,7 +502,7 @@ func _pose(dt: float) -> void:
 	else:
 		model.rotation.x = lerpf(model.rotation.x, tilt if data["model"] != "golem" else tilt * 0.5, k)
 	if data["model"] == "slime":
-		model.scale = model.scale.lerp(Vector3(1.0 / sqrt(sq), sq + 0.05 * sin(anim * 5.0), 1.0 / sqrt(sq)), k)
+		model.scale = model.scale.lerp(Vector3(1.0 / sqrt(sq), sq + 0.05 * sin(anim * 5.0), 1.0 / sqrt(sq)) * grow, k)
 	var moving: bool = state in ["chase", "flee"] or state == "idle" and wander != Vector3.ZERO
 	var rate: float = 11.0 if state != "idle" else 6.0
 	for i: int in 4:
@@ -485,7 +531,7 @@ func _pose(dt: float) -> void:
 		core_mat.emission_energy_multiplier = (1.6 if phase2 else 0.5) + 0.3 * sin(anim * 5.0)
 	if data["model"] != "slime":
 		var base: float = float(data.get("scale", 1.0)) if data["model"] == "wolf" else 1.0
-		model.scale = Vector3.ONE * base * (1.0 + 0.05 * flash)
+		model.scale = Vector3.ONE * base * grow * (1.0 + 0.05 * flash)
 	_flash()
 
 

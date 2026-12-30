@@ -13,6 +13,7 @@ var knob: Vector2
 var fingers: Dictionary = {}      # 手指 → 動作
 var potions: int = 0
 var locked: bool = false
+var charge: float = 0.0
 
 
 func _ready() -> void:
@@ -36,6 +37,7 @@ func refresh(on: bool, stage: Stage, text: String) -> void:
 		prompt = text
 		potions = int(Game.st["potions"])
 		locked = stage.player.lock != null
+		charge = clampf(stage.player.charge / stage.player.charge_need(), 0.0, 1.0) if stage.player.state == "attack" and stage.player.held else 0.0
 		pad.queue_redraw()
 
 
@@ -135,6 +137,8 @@ func _draw_pad() -> void:
 		var on: bool = down or b[0] == "lock" and locked
 		pad.draw_circle(b[1], b[2], Color(0.72, 0.32, 0.11, 0.85) if on else Color(0.1, 0.075, 0.085, 0.55))
 		pad.draw_arc(b[1], b[2], 0, TAU, 40, Color(1, 0.69, 0.32, 0.95 if b[0] == "light" or on else 0.5), 3.0, true)
+		if b[0] == "heavy" and charge > 0.0:      # 蓄力進度
+			pad.draw_arc(b[1], float(b[2]) + 8.0, -PI / 2.0, -PI / 2.0 + TAU * charge, 40, Color("#fff0b0") if charge >= 1.0 else UiKit.HOT, 8.0, true)
 		_text(b[1], b[3], 30 if b[0] == "light" else 23)
 	if prompt != "":
 		var r: Rect2 = _pill()

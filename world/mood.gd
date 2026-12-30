@@ -14,6 +14,7 @@ const LOOK: Dictionary = {
 	"waste": {"mist": ["#9a6a58", 0.5], "shaft": ["#ff9a5c", 0.11, 6], "edge": 0.78, "tint": "#1c0a0820", "mote": ["#ff8a3c", 0.9]},
 	"blackknight": {"mist": ["#9a6a58", 0.5], "shaft": ["#ff8a50", 0.13, 5], "edge": 0.9, "tint": "#1c0a0828", "mote": ["#ff8a3c", 0.9]},
 	"castle": {"mist": ["#7a6a9c", 0.5], "shaft": ["#a89cf0", 0.16, 6], "edge": 0.9, "tint": "#0a061420", "mote": ["#c0a8ff", 0.3]},
+	"trial": {"mist": ["#6a78b0", 0.6], "shaft": ["#b0c4ff", 0.2, 8], "edge": 0.9, "tint": "#060a1c20", "mote": ["#c8d8ff", 0.35]},
 	"king": {"mist": ["#8a5a8c", 0.55], "shaft": ["#c89cff", 0.18, 6], "edge": 0.95, "tint": "#10061620", "mote": ["#ff7a5c", 0.8]}}
 
 static var _noise: ImageTexture

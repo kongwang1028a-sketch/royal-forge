@@ -255,6 +255,19 @@ static func sign_post(p: Node3D, pos: Vector3) -> void:
 		q.rock(Vector3(0.1, 0.02, 0.1), Vector3(0.18, 0.1, 0.15), STONE, 5), pos)
 
 
+static func notice_board(p: Node3D, pos: Vector3) -> void:
+	_once(p, func(q: Sculpt) -> void:
+		for x: float in [-0.95, 0.95]:
+			q.loft([Vector3(x, -0.05, 0), Vector3(x, 1.95, 0)], [0.085, 0.07], WOOD_D, 8)
+		q.rbox(Vector3(0, 1.2, 0), Vector3(1.85, 1.05, 0.08), WOOD.lightened(0.08))
+		q.rbox(Vector3(0, 1.98, 0.02), Vector3(2.3, 0.12, 0.42), WOOD_D, Vector3(8, 0, 0))
+		for a: Array in [[-0.58, 1.32, -4, "#efe0c0"], [0.02, 1.2, 3, "#e8d4ac"], [0.6, 1.35, -2, "#f2e8d0"], [0.52, 0.93, 5, "#e4cfa4"], [-0.5, 0.88, 2, "#eadbb8"]]:
+			q.rbox(Vector3(a[0], a[1], 0.055), Vector3(0.42, 0.36 if a[1] > 1.0 else 0.26, 0.015), Color(a[3]), Vector3(0, 0, a[2]), 0.004)
+			q.ball(Vector3(a[0], a[1] + 0.13, 0.07), Vector3(0.025, 0.025, 0.02), Color("#b8402c"))
+			for k: int in 2:
+				q.rbox(Vector3(a[0], a[1] + 0.03 - k * 0.07, 0.066), Vector3(0.28, 0.018, 0.006), WOOD_D, Vector3(0, 0, a[2]), 0.002), pos)
+
+
 static func lamp(p: Node3D, pos: Vector3) -> void:
 	_place(p, _shape("lamp", func(q: Sculpt) -> void:
 		var c: Color = Color("#4a4654")

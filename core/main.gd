@@ -13,6 +13,8 @@ var speed_text: float = 1.0
 var pad: TouchPad
 var slow_t: float = 0.0
 var slow_told: bool = false
+var plus: PlusMenus
+var feat_t: float = 0.0
 
 
 func _ready() -> void:
@@ -22,6 +24,9 @@ func _ready() -> void:
 	add_child(menu)
 	pad = TouchPad.new()
 	add_child(pad)
+	plus = PlusMenus.new()
+	plus.m = self
+	add_child(plus)
 	Game.collapsed.connect(_on_collapse, CONNECT_DEFERRED)
 	Game.bankrupt.connect(_on_bankrupt, CONNECT_DEFERRED)
 	Game.order_completed.connect(func(_a: String, _b: Dictionary, _c: Dictionary) -> void: Audio.play("coin"))
@@ -49,7 +54,7 @@ func show_title() -> void:
 	var v: VBoxContainer = VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
 	UiKit.dock(bg, v, Control.SIZE_SHRINK_BEGIN, Control.SIZE_SHRINK_CENTER, [130, 0, 0, 0])
-	v.add_child(UiKit.label("王都鍛造師", 112, UiKit.INK, UiKit.serif(), true))
+	v.add_child(UiKit.label("王都鍛造師", 96 if Settings.touch else 112, UiKit.INK, UiKit.serif(), true))
 	v.add_child(UiKit.label("祖父留下一間武器店，和一座還溫著的爐子。", 29, UiKit.INK, null, true))
 	var latest: String = Game.latest_save()
 	var rows: Array = [["新遊戲", _new_game]]
@@ -58,6 +63,12 @@ func show_title() -> void:
 		rows.append(["讀取存檔", load_menu])
 	rows.append(["鍛造練習", practice])
 	rows.append(["設定", settings_menu])
+	rows.append(["1.1 版新功能", func() -> void: plus.features_menu(_focus_title)])
+	var grid: GridContainer = GridContainer.new()      # 手機螢幕矮，改成兩欄
+	grid.columns = 2 if Settings.touch else 1
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 14)
+	v.add_child(grid)
 	for i: int in rows.size():
 		var b: Button = Button.new()
 		b.text = rows[i][0]
@@ -65,7 +76,7 @@ func show_title() -> void:
 		b.pressed.connect(func() -> void:
 			Audio.play("click")
 			(rows[i][1] as Callable).call())
-		v.add_child(b)
+		grid.add_child(b)
 		if i == 0:
 			b.grab_focus.call_deferred()
 	v.add_child(UiKit.label("本遊戲簡化了鍛造過程，請勿據此實際操作。", 20, UiKit.MUTED, null, true))
@@ -151,6 +162,12 @@ func go(id: String, spawn: String, quick: bool = false) -> void:
 	hud.show_place(stage.data["name"])
 	await hud.fade_to(0.0, 0.3)
 	busy = false
+	if not stage.safe and not (Game.st["stats"] as Dictionary).has("hint"):      # 第一次出城時提示新動作
+		Plus.bump("hint")
+		if Plus.on("skill"):
+			Game.message.emit("按住重擊，發亮後放開，可以使出武器技")
+		if Plus.on("counter"):
+			Game.message.emit("快被打中時才翻滾，可以「看破」對手")
 	await check_story()
 
 
@@ -268,11 +285,16 @@ func _process(dt: float) -> void:
 		stage.cam.look_at(Vector3(-4.5, 2.2, -6))
 		return
 	Game.st["play_seconds"] = float(Game.st["play_seconds"]) + dt
+	feat_t -= dt
+	if feat_t <= 0.0 and not busy:
+		feat_t = 1.0
+		Plus.check_feats()
+	stage.player.held = Input.is_action_pressed("heavy") and not menu.is_open
 	var paused: bool = busy or menu.is_open
 	if not paused:
 		var m: Vector2 = Input.get_vector("move_left", "move_right", "move_up", "move_down")
 		stage.update(dt, Vector3(m.x, 0, m.y), Input.is_action_pressed("run"))
-		if not stage.player.dead:
+		if not stage.player.dead and stage.trial == null:
 			Game.tick_outside(dt)
 		var it: Dictionary = stage.near_item()
 		hud.set_prompt(prompt_text(it))
@@ -393,6 +415,8 @@ func interact(it: Dictionary) -> void:
 		"gate": gate_menu()
 		"campfire": campfire_menu()
 		"camp": camp_menu()
+		"board": plus.board_menu()
+		"wake": menu.ask("醒來？", "離開試煉，回到教堂。", "醒來", plus.trial_end)
 
 
 func mine(it: Dictionary) -> void:
@@ -537,6 +561,9 @@ func anvil_menu() -> void:
 				Audio.play("hit_good")
 				if menu.is_open:
 					anvil_menu()})
+	if Plus.on("infuse"):
+		rows.append({"head": "強化"})
+		rows.append({"text": "鑲嵌魔物素材", "off": (Game.st["weapons"] as Array).is_empty(), "desc": "把毒苔、狼牙、餘燼石這類素材鑲進武器，得到特殊效果。", "cb": plus.infuse_menu})
 	var info: String = "鍛造一把武器要 3 小時，疲勞 +30。"
 	if Game.too_tired(): info = "太累了，不能再鍛造。先吃點東西、睡一覺吧。"
 	elif Game.minutes() > 1200: info = "太晚了，今天來不及打完一把。"
@@ -643,7 +670,8 @@ func shelf_menu() -> void:
 
 func counter_menu() -> void:
 	var n: int = (Game.st["display"] as Array).size()
-	menu.open("櫃檯", "開店接待一輪客人要 2 小時。", [{"text": "開店", "right": "陳列 %d 把" % n, "off": n == 0 or Game.minutes() > 1260, "desc": "先到右邊的陳列架放上武器。品質越高，越容易賣掉。", "cb": func() -> void:
+	var serve: Array = [{"text": "招呼客人", "right": "%d 位" % Plus.guest_count(), "off": n == 0 or Game.minutes() > 1260, "desc": "聽客人想要什麼，從陳列架挑一把推薦，再決定價錢。\n\n推薦得準就能照估價賣出，店的名聲也會上升。\n\n%s" % Plus.market_text(), "cb": plus.serve}] if Plus.on("shop") else []
+	menu.open("櫃檯", ("店的名聲：%s\n" % Plus.fame_text() if Plus.on("shop") else "") + "接待一輪客人要 2 小時。", serve + [{"text": "開店" if serve.is_empty() else "開店（讓客人自己挑）", "right": "陳列 %d 把" % n, "off": n == 0 or Game.minutes() > 1260, "desc": "先到右邊的陳列架放上武器。品質越高，越容易賣掉。" + ("" if serve.is_empty() else "\n\n馬上結束，但只能賣估價的八折，也不會增加名聲。"), "cb": func() -> void:
 		menu.close()
 		for l: String in Game.open_shop():
 			Game.message.emit(l)
@@ -680,7 +708,9 @@ func desk_menu() -> void:
 		{"text": "圖鑑與筆記", "cb": codex_menu, "desc": "鍛造知識、魔物弱點、常客情報。"},
 		{"text": "店面升級", "cb": upgrade_menu, "desc": "買新的設備。"},
 		{"text": "訂單簿", "cb": orders_menu},
-		{"text": "作品紀錄", "cb": history_menu}], "離開")
+		{"text": "作品紀錄", "cb": history_menu}]
+		+ ([{"text": "成就", "cb": func() -> void: plus.feats_menu(desk_menu)}] if Plus.on("feats") else [])
+		+ ([plus.cycle_row()] if Game.has("ending") and Plus.on("trial") else []), "離開")
 
 
 func upgrade_menu() -> void:
@@ -724,14 +754,17 @@ func codex_menu() -> void:
 # ---- 城裡 ----
 func church_menu() -> void:
 	Game.st["checkpoint"] = {"stage": "town", "spawn": "church"}
-	menu.open("教堂", "倒下時會在最近的存檔點醒來。", slot_rows(true), "離開")
+	var rows: Array = slot_rows(true)
+	if Plus.on("trial") and Game.has("beat_golem"):
+		rows.append({"text": "劍之試煉", "right": "最高第 %d 波" % int(Game.st["trial_best"]), "desc": "在長椅上打個盹。夢裡有一座插滿劍的競技場。", "cb": plus.trial_menu})
+	menu.open("教堂", "倒下時會在最近的存檔點醒來。", rows, "離開")
 
 
 func slot_rows(saving: bool) -> Array:
 	var rows: Array = []
-	for slot: String in ["slot_1", "slot_2", "slot_3"] + ([] if saving else ["camp", "auto_0", "auto_1", "auto_2", "auto_3"]):
+	for slot: String in ["slot_1", "slot_2", "slot_3"] + ([] if saving else ["before_1", "camp", "auto_0", "auto_1", "auto_2", "auto_3"]):
 		var d: Dictionary = Game.read_save(slot)
-		var n: String = {"slot": "存檔 " + slot.right(1), "camp": "營火", "auto": "自動存檔"}[slot.split("_")[0]]
+		var n: String = {"slot": "存檔 " + slot.right(1), "camp": "營火", "auto": "自動存檔", "before": "更新到 1.1 之前"}[slot.split("_")[0]]
 		if d.is_empty() and not saving:
 			continue
 		rows.append({"text": n, "right": "空的" if d.is_empty() else "第 %d 天　%d G" % [int(d["day"]), int(d["gold"])], "desc": "" if d.is_empty() else "%s\n%s" % [Game.load_json("stages")[d["stage"]]["name"], String(d["saved_at"])], "cb": func() -> void:
@@ -804,6 +837,7 @@ func gate_menu() -> void:
 			menu.close()
 			Game.autosave()
 			go("swamp", "gate")})
+	rows += plus.travel_rows()
 	menu.open("城門", "現在 %s" % Game.clock_text(), rows, "離開")
 
 
@@ -857,6 +891,13 @@ func camp_menu() -> void:
 		{"text": "存檔", "cb": func() -> void:
 			Game.message.emit("已存檔" if _camp_save() else "存檔失敗")
 			camp_menu()}]
+	if Game.has("ending"):
+		rows.push_front({"text": "回王都", "right": "2 小時", "cb": func() -> void:
+			menu.on_close = Callable()
+			menu.close()
+			for i: int in 4:
+				Game.spend("travel")
+			go("town", "gate")})
 	menu.open("營地", "已設為復活點。　%s" % Game.clock_text(), rows, "離開", check_story)
 
 
@@ -874,6 +915,10 @@ func party_menu() -> void:
 # ---- 死亡、昏倒、破產、打倒王 ----
 func _on_dead(pos: Vector3) -> void:
 	busy = true
+	if stage.trial:
+		await get_tree().create_timer(0.8).timeout
+		plus.trial_end()
+		return
 	hud.show_place("妳倒下了")
 	await get_tree().create_timer(1.4).timeout
 	var sid: String = Game.st["stage"]
@@ -940,7 +985,9 @@ func pause_menu() -> void:
 		{"text": "物品", "cb": items_menu},
 		{"text": "訂單簿", "cb": orders_menu},
 		{"text": "圖鑑與筆記", "cb": codex_menu},
-		{"text": "人物", "cb": people_menu, "desc": "常客的好感度與請託。"},
+		{"text": "人物", "cb": people_menu, "desc": "常客的好感度與請託。"}]
+		+ ([{"text": "懸賞", "cb": plus.bounties_menu, "desc": "進行中的懸賞。"}] if Plus.on("bounty") else [])
+		+ ([{"text": "成就", "cb": func() -> void: plus.feats_menu(pause_menu)}] if Plus.on("feats") else []) + [
 		{"text": "操作說明", "cb": help_menu},
 		{"text": "設定", "cb": settings_menu},
 		{"text": "回到標題", "desc": "沒有存檔的進度會遺失。", "cb": func() -> void: menu.ask("回到標題？", "上次存檔之後的進度會遺失。", "回到標題", show_title)}], "繼續遊戲", check_story)
@@ -981,12 +1028,14 @@ func people_menu() -> void:
 func help_menu() -> void:
 	if Settings.touch:
 		menu.open("操作說明", "左手拖動搖桿移動，右手按按鈕。", [
-			{"text": "移動", "right": "左半邊拖動"}, {"text": "奔跑", "right": "搖桿推到底"}, {"text": "攻擊／重擊／翻滾", "right": "右下按鈕"},
+			{"text": "移動", "right": "左半邊拖動"}, {"text": "奔跑", "right": "搖桿推到底"}, {"text": "攻擊／重擊／翻滾", "right": "右下按鈕"}, {"text": "武器技", "right": "按住重擊，發亮後放開"}, {"text": "看破", "right": "快被打中時才翻滾"},
 			{"text": "喝藥／鎖定敵人", "right": "右側小按鈕"}, {"text": "互動", "right": "靠近時出現的橘色按鈕"}, {"text": "對話", "right": "點畫面任何地方"}], "返回", pause_menu)
 		return
 	var rows: Array = []
 	for a: String in ["light", "heavy", "roll", "potion", "lock", "run", "interact", "menu"]:
 		rows.append({"text": Controls.NAMES[a], "right": Controls.key_name(a) + {"light": "／滑鼠左鍵", "heavy": "／滑鼠右鍵"}.get(a, "")})
+	rows.append({"text": "武器技", "right": "按住重攻擊，發亮後放開"})
+	rows.append({"text": "看破", "right": "快被打中時才翻滾"})
 	menu.open("操作說明", "WASD 或左搖桿移動。手把：RB 輕攻擊、Y 重攻擊、B 翻滾、A 互動、X 喝藥。", rows, "返回", pause_menu)
 
 
@@ -1000,6 +1049,7 @@ func settings_menu() -> void:
 		rows.append({"text": a[1], "right": "開" if v[a[0]] else "關", "cb": func() -> void:
 			Settings.put(a[0], not v[a[0]])
 			settings_menu()})
+	rows.append({"text": "1.1 版新功能", "right": "開關", "desc": "看說明，或把不喜歡的功能關掉。", "cb": func() -> void: plus.features_menu(settings_menu)})
 	for a: Array in [["volume", "音量"], ["music", "音樂"]]:
 		rows.append({"text": a[1], "right": "%d%%" % roundi(float(v[a[0]]) * 100), "desc": "按一下調整。", "cb": func() -> void:
 			Settings.put(a[0], 0.0 if float(v[a[0]]) >= 0.99 else snappedf(float(v[a[0]]) + 0.2, 0.2))

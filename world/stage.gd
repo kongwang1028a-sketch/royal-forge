@@ -37,6 +37,8 @@ var kick: Vector3 = Vector3.ZERO      # 命中時鏡頭順著力道頓一下
 var punch: float = 0.0                # 鏡頭瞬間拉近
 var chips: CPUParticles3D
 var dust: Array[CPUParticles3D] = []
+var slow: float = 0.0                 # 看破後，敵人與投射物變慢
+var trial: Trial
 var reveal: float = 0.0               # 頭目現身時鏡頭移向牠
 
 
@@ -60,7 +62,7 @@ static func create(id_: String, spawn: String) -> Stage:
 	s.lantern.omni_range = 8.0
 	s.lantern.position.y = 2.4
 	s.player.add_child(s.lantern)
-	if String(Game.st["companion"]) != "" and Game.away() or (String(Game.st["companion"]) != "" and id_ in ["swamp"]):
+	if String(Game.st["companion"]) != "" and (Game.away() or Game.has("ending") and Plus.on("trial") and not s.safe and id_ != "trial") or (String(Game.st["companion"]) != "" and id_ in ["swamp"]):
 		s.companion = Companion.create(Game.st["companion"])
 		s.companion.stage = s
 		s.companion.position = s.resolve(s.player.position + Vector3(-1.2, 0, 0.6), 0.4)
@@ -70,6 +72,10 @@ static func create(id_: String, spawn: String) -> Stage:
 	s.mood = Mood.create(s)
 	s.add_child(s.mood)
 	s.mood.apply_quality()
+	if id_ == "trial":
+		s.trial = Trial.new()
+		s.trial.stage = s
+		s.add_child(s.trial)
 	s._cam(1.0)
 	s.mood.refresh(1.0)
 	return s
@@ -173,6 +179,8 @@ func _build() -> void:
 	else:
 		_wild(rng)
 	for it: Dictionary in data["interact"]:
+		if it["t"] == "board" and not Plus.on("bounty"):
+			continue
 		_add_item(it.duplicate())
 	for i: int in (data.get("mines", []) as Array).size():
 		var m: Array = data["mines"][i]
@@ -225,6 +233,9 @@ func _add_item(it: Dictionary) -> void:
 			Scenery.anvil(self, a + Vector3(0, 0.4, 0), 0.75)
 			Scenery.crate(self, a + Vector3(0.25, 0, -0.85), 0.9, 0.4)
 			circles.append(Vector3(a.x, a.z, 0.5))
+		"board":
+			Scenery.notice_board(self, it["pos"])
+			rects.append(Rect2(it["pos"].x - 1.1, it["pos"].z - 0.25, 2.2, 0.4))
 		"sign":
 			Scenery.sign_post(self, it["pos"])
 			circles.append(Vector3(it["pos"].x, it["pos"].z, 0.3))
@@ -482,12 +493,13 @@ func refresh_shelf() -> void:
 func _spawn_enemies() -> void:
 	var night: bool = Game.is_night()
 	var list: Array = data.get("enemies", [])
+	var pick: Array = Plus.elite_pick(id, list.size(), night)
 	for i: int in list.size():
 		var e: Array = list[i]
 		var bossy: bool = Game.enemies[e[0]].has("boss")
 		if bossy and Game.has("beat_" + e[0]) or Game.st["slain"].has("%s_%d" % [id, i]):
 			continue
-		var n: Enemy = Enemy.create(e[0], night)
+		var n: Enemy = Enemy.create(e[0], night, Plus.TITLES[pick[1]] if i == int(pick[0]) and not bossy else [])
 		n.index = i
 		n.stage = self
 		n.position = resolve(Vector3(e[1], 0, e[2]), n.radius)
@@ -635,6 +647,31 @@ func burst(e: Enemy, dir: Vector3, heavy: bool) -> void:
 	chips.restart()
 
 
+## 鑲嵌與祝福帶來的倍率（武器技的劍氣也適用）
+func _extra(e: Enemy, heavy: bool) -> float:
+	var inf: String = Plus.infuse_id(Game.equipped())
+	var k: float = 1.0 + 0.15 * boon("atk")
+	if inf == "thorn" and (e.boss or e.elite != ""):
+		k *= 1.15
+	if heavy:
+		k *= (1.2 if inf == "frost_horn" else 1.0) * (1.0 + 0.25 * boon("heavy"))
+	return k
+
+
+func _imbue(e: Enemy, inf: String, dmg: float) -> void:
+	var heal: float = 2.0 * boon("leech") + (dmg * 0.06 if inf == "night_crystal" else 0.0)
+	player.hp = minf(player.max_hp, player.hp + heal)
+	if e.dead:
+		return
+	match inf:
+		"moss": e.burn(dmg * 0.045, 5.0, Color("#b8f060"))
+		"ember_stone": e.burn(dmg * 0.1, 3.0, Color("#ff9a4a"))
+		"ice_crystal": e.slow_t = maxf(e.slow_t, 2.0)
+		"shell": e.poise += dmg * 0.4
+	if boon("burn") > 0 and inf != "ember_stone":
+		e.burn(dmg * 0.07 * boon("burn"), 3.0, Color("#ff9a4a"))
+
+
 func boss_wake(e: Enemy) -> void:
 	reveal = 1.5
 	shake = maxf(shake, 0.28)
@@ -674,6 +711,8 @@ func player_hit(reach: float, arc: float, mult: float, heavy: bool) -> void:
 	var w: Dictionary = Game.equipped()
 	var any: bool = false
 	var killed: bool = false
+	var crit: bool = false
+	var inf: String = Plus.infuse_id(w)
 	for e: Variant in enemies:
 		if not is_instance_valid(e) or e.dead or not player.in_arc(e.position, e.radius, reach, arc):
 			continue
@@ -682,8 +721,21 @@ func player_hit(reach: float, arc: float, mult: float, heavy: bool) -> void:
 			dmg *= 1.5
 		if e.data.has("weak_back") and absf(angle_difference(e.yaw, player.yaw)) < 1.0:
 			dmg *= float(e.data["weak_back"])
+		dmg *= _extra(e, heavy)
+		if player.see_t > 0.0:
+			dmg *= 1.5 + 0.3 * boon("see")
+		if inf == "wolf_fang" and randf() < 0.15:
+			dmg *= 1.8
+			number(e.position + Vector3(0, 0.7, 0), "會心！", Color("#fff0a0"))
 		if e.state == "stagger":
-			dmg *= 1.25
+			if e.crit and Plus.on("counter"):
+				dmg *= 2.2
+				crit = true
+				Plus.bump("crit")
+				number(e.position + Vector3(0, 0.7, 0), "處決！", Color("#ff6a4a"), true)
+			else:
+				dmg *= 1.25
+			e.crit = false
 		if e.weak_t > 0.0:
 			dmg *= 1.3
 		var wear: int = 2 if heavy else 1
@@ -697,21 +749,86 @@ func player_hit(reach: float, arc: float, mult: float, heavy: bool) -> void:
 					rule_t = 6.0
 					Game.message.emit(r["text"])
 		e.take(dmg, player.position, heavy)
+		_imbue(e, inf, dmg)
 		burst(e, player.forward(), heavy)
 		killed = killed or e.dead
 		if not any:
 			Game.wear(wear)
 		any = true
 	if any:
+		player.see_t = 0.0
 		# 越重停頓越久；最後一擊再多停一下
-		hitstop = (0.13 if heavy else 0.065) + (0.05 if killed else 0.0)
+		hitstop = (0.13 if heavy else 0.065) + (0.05 if killed else 0.0) + (0.09 if crit else 0.0)
 		shake = maxf(shake, 0.17 if heavy else 0.05)
 		kick = player.forward() * (0.42 if heavy else 0.17)
 		punch = 1.0 if heavy else 0.35
 		Settings.buzz(38 if heavy else 16)
+		if crit:
+			punch = 1.8
+			shake = maxf(shake, 0.3)
+			Audio.play("stagger", 0.0, 0.7)
 		if heavy:
 			Audio.play("slam", -9.0, 1.35)
 		Audio.play("hit_heavy" if heavy else "hit_flesh", -2.0, randf_range(0.93, 1.07))
+
+
+func boon(k: String) -> int:
+	return int(trial.boons.get(k, 0)) if trial else 0
+
+
+## 蓄滿的瞬間：刀身一閃
+func charged(pos: Vector3) -> void:
+	sparks.amount = 14
+	sparks.direction = Vector3.UP
+	sparks.position = pos + Vector3(0, 1.7, 0)
+	sparks.restart()
+	Audio.play("magnet", -2.0, 1.5)
+	puff(pos, 0.7, 8)
+
+
+## 兩端尖、中間厚的月牙，內緣透明
+static var _moon: ArrayMesh
+static func _crescent() -> ArrayMesh:
+	if _moon == null:
+		var s: SurfaceTool = SurfaceTool.new()
+		s.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var n: int = 24
+		for i: int in n:
+			for k: Array in [[i, 0], [i, 1], [i + 1, 1], [i, 0], [i + 1, 1], [i + 1, 0]]:
+				var f: float = float(k[0]) / n
+				var a: float = lerpf(-1.25, 1.25, f)
+				var w: float = pow(sin(f * PI), 0.8)
+				var r: float = 1.75 - (0.95 * w if k[1] == 0 else 0.0)
+				s.set_color(Color(1, 1, 1, 0.0 if k[1] == 0 else 0.95 * minf(1.0, w * 2.0)))
+				s.add_vertex(Vector3(sin(a) * r, 0.35 * w * (1.0 if k[1] == 0 else 0.0), cos(a) * r))
+		_moon = s.commit()
+	return _moon
+
+
+static func _wave_mat(c: Color) -> StandardMaterial3D:
+	var m: StandardMaterial3D = StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.vertex_color_use_as_albedo = true
+	m.albedo_color = c.lightened(0.35)
+	return m
+
+
+## 長劍武器技：往前飛的月牙形劍氣，會穿過敵人
+func wave(pos: Vector3, dir: Vector3, dmg: float, c: Color) -> void:
+	var n: MeshInstance3D = Kit.add(self, _crescent(), _wave_mat(c), pos + Vector3(0, 0.9, 0) - dir * 0.6, Vector3.ZERO, false)
+	n.rotation.y = atan2(dir.x, dir.z)
+	shots.append({"n": n, "v": dir * 15.0, "r": 1.3, "dmg": dmg, "t": 0.55, "f": true, "pierce": []})
+	Audio.play("shot", -4.0, 0.7)
+
+
+## 十字鎬武器技：震開一圈，小怪直接失去平衡
+func quake(pos: Vector3, size: float) -> void:
+	slam(pos, 2.2, -1.0)
+	for e: Variant in enemies:
+		if is_instance_valid(e) and not e.dead and not e.boss and e.position.distance_to(pos) < size + e.radius and e.state != "stagger":
+			e.interrupt()
 
 
 func shoot(pos: Vector3, vel: Vector3, size: float, dmg: float, c: Color, friendly: bool = false) -> void:
@@ -732,7 +849,12 @@ func _update_shots(dt: float) -> void:
 		var done: bool = float(s["t"]) <= 0.0
 		if s["f"]:
 			for e: Variant in enemies:
-				if not done and is_instance_valid(e) and not e.dead and flat.distance_to(e.position) < e.radius + float(s["r"]) + 0.2:
+				if s.has("pierce") and is_instance_valid(e) and not e.dead and not e in s["pierce"] and flat.distance_to(e.position) < e.radius + float(s["r"]):
+					s["pierce"].append(e)
+					e.take(float(s["dmg"]) * _extra(e, true), flat, true)
+					burst(e, (s["v"] as Vector3).normalized(), true)
+					hitstop = 0.05
+				elif not s.has("pierce") and not done and is_instance_valid(e) and not e.dead and flat.distance_to(e.position) < e.radius + float(s["r"]) + 0.2:
 					e.take(float(s["dmg"]), flat, false, true)
 					done = true
 		elif flat.distance_to(player.position) < player.radius + float(s["r"]):
@@ -744,15 +866,25 @@ func _update_shots(dt: float) -> void:
 
 func enemy_down(e: Enemy) -> void:
 	Audio.play("kill" if not e.boss else "slam")
+	if trial:
+		trial.down(e)
+		return
 	Game.add_kill(e.id)
 	Game.st["slain"]["%s_%d" % [id, e.index]] = true
 	var got: Array[String] = []
 	var drops: Array = (e.data["drops"] as Array).duplicate()
 	if e.mult > 1.0:
 		drops.append(["night_crystal", 1, 0.4])
+	if e.elite != "":
+		var g: int = 40 + int(e.max_hp / 6.0)
+		Game.add_gold(g)
+		got.append("賞金 %d G" % g)
+		Plus.bump("elite")
+		Plus.add_fame(3)
+		Game.feat.emit("擊敗　" + e.elite, "boss")
 	for d: Array in drops:
-		if randf() < float(d[2]):
-			var n: int = ceili(int(d[1]) * (e.mult if int(d[1]) > 1 else 1.0)) + (1 if e.mult > 1.0 and randf() < 0.5 and d[0] != "night_crystal" else 0)
+		if randf() < float(d[2]) or e.elite != "":
+			var n: int = (3 if e.elite != "" else 1) * (ceili(int(d[1]) * (e.mult if int(d[1]) > 1 else 1.0)) + (1 if e.mult > 1.0 and randf() < 0.5 and d[0] != "night_crystal" else 0))
 			Game.add_item(d[0], n)
 			got.append("%s ×%d" % [Game.items[d[0]]["name"], n])
 	if not got.is_empty():
@@ -785,7 +917,22 @@ func player_down() -> void:
 	player_dead.emit(player.position)
 
 
-func dodged() -> void:
+func dodged(t: float = 1.0, from: Vector3 = Vector3.ZERO) -> void:
+	if Plus.on("counter") and t < 0.17 and player.see_t <= 0.0:      # 最後一刻才翻滾
+		player.see_t = 2.0 + 0.8 * boon("see")
+		player.stamina = minf(Game.max_stamina(), player.stamina + 25.0)
+		slow = 0.75
+		punch = 0.9
+		dodge_msg = 0.6
+		Plus.bump("see")
+		number(player.position, "看破！", Color("#ffe27a"), true)
+		Audio.play("magnet", 0.0, 0.8)
+		Settings.buzz(25)
+		sparks.amount = 14
+		sparks.direction = (player.position - from).normalized() + Vector3.UP
+		sparks.position = player.position + Vector3(0, 0.9, 0)
+		sparks.restart()
+		return
 	if dodge_msg <= 0.0:
 		dodge_msg = 0.5
 		number(player.position, "閃過", Color("#bfe6ff"))
@@ -808,6 +955,9 @@ func update(dt: float, move: Vector3, run: bool) -> void:
 	rule_t -= dt
 	var gdt: float = dt * (0.06 if hitstop > 0.0 else 1.0)
 	player.update(gdt, move, run)
+	slow -= dt
+	if slow > 0.0:
+		gdt *= 0.28
 	if boss and is_instance_valid(boss) and not boss.dead:
 		var m: Vector3 = player.position - boss.position
 		if m.length() < boss.radius + 0.35 and m.length() > 0.01 and player.state != "roll":
@@ -821,6 +971,8 @@ func update(dt: float, move: Vector3, run: bool) -> void:
 			enemies[i].update(gdt)
 	if companion:
 		companion.update(gdt)
+	if trial:
+		trial.step(dt)
 	_update_shots(gdt)
 	if not player.dead:
 		Game.st["hp"] = player.hp
