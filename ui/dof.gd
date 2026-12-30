@@ -21,7 +21,7 @@ func _init() -> void:
 
 ## on：要不要模糊；at：對焦的世界座標；inner：清楚範圍；power：模糊強度
 func step(dt: float, on: bool, cam: Camera3D, at: Vector3, inner: Vector2, power: float = 1.0) -> void:
-	k = move_toward(k, 1.0 if on and Plus.on("dof") else 0.0, dt * 2.6)
+	k = move_toward(k, 1.0 if on and Settings.rich and Plus.on("dof") else 0.0, dt * 2.6)
 	rect.visible = k > 0.01
 	if not rect.visible:
 		return

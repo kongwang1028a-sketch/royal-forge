@@ -1,6 +1,7 @@
 extends Node
 ## 鍛造室檢視：-- 輸出資料夾。LOW=1 低畫質、OLD=1 關掉 1.2 版畫面。需 --fixed-fps 60
 func _ready() -> void:
+	Settings.values["forge_taught"] = 9      # 測試直接操作，不看教學
 	Settings.values["quality"] = "low" if OS.has_environment("LOW") else "high"
 	if OS.has_environment("OLD"):
 		for k: String in ["f_pbr", "f_dof"]: Settings.values[k] = false

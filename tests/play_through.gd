@@ -56,6 +56,7 @@ func wait(t: float) -> void:
 
 
 func _ready() -> void:
+	Settings.values["forge_taught"] = 9      # 測試直接操作，不看教學
 	if OS.get_cmdline_user_args().size() > 0:
 		out = OS.get_cmdline_user_args()[0]
 	g = load("res://forge/forge_scene.tscn").instantiate()

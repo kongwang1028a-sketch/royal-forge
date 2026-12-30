@@ -331,8 +331,12 @@ func _process(dt: float) -> void:
 func _watch_speed(dt: float) -> void:
 	if Settings.low or slow_told or title or busy or dt <= 0.0 or DisplayServer.get_name() == "headless":
 		return
-	slow_t = maxf(0.0, slow_t + (dt if dt > 1.0 / 27.0 else -dt * 2.0))
-	if slow_t > 6.0:
+	slow_t = maxf(0.0, slow_t + (dt if dt > 1.0 / 38.0 else -dt * 2.0))
+	if slow_t > 4.0 and Settings.values["quality"] == "auto":      # 自動：直接降一級
+		slow_t = 0.0
+		Settings.put("auto_drop", int(Settings.values["auto_drop"]) + 1)
+		Game.message.emit("為了更順暢，畫質已自動調成「%s」" % Settings.level_name())
+	elif slow_t > 6.0:
 		slow_told = true
 		Game.message.emit("畫面不順嗎？可以到選單的「設定」把畫質改成「低」")
 
@@ -1090,8 +1094,8 @@ func help_menu() -> void:
 func settings_menu() -> void:
 	var v: Dictionary = Settings.values
 	var rows: Array = []
-	rows.append({"text": "畫質", "right": ("低" if Settings.low else "高") + ("（自動）" if v["quality"] == "auto" else ""), "desc": "高：陰影、描邊、光暈、柔邊。\n低：關掉這些效果並降低 3D 解析度，手機和舊電腦比較順，也比較省電。\n\n隨時可以切換。", "cb": func() -> void:
-		Settings.put("quality", "high" if Settings.low else "low")
+	rows.append({"text": "畫質", "right": Settings.level_name() + ("（自動）" if v["quality"] == "auto" else ""), "desc": "高：全部效果，適合有獨立顯卡的電腦。\n中：保留陰影和描邊，關掉水面反射與景深，適合內建顯示。\n低：關掉陰影與描邊，最順也最省電。\n自動：依裝置選擇，變慢時會自己降一級。" + ("\n\n目前用內建顯示晶片在跑。電腦有獨立顯卡的話，可到 Windows「設定 → 系統 → 顯示器 → 圖形」把瀏覽器設成高效能。" if Settings.weak and not Settings.mobile else ""), "cb": func() -> void:
+		Settings.next_quality()
 		settings_menu()})
 	for a: Array in [["half_damage", "受到的傷害減半"], ["wide_timing", "放寬敲打與研磨判定"], ["color_label", "用文字標示鋼的顏色"], ["haze", "霧氣與光束"], ["near", "鏡頭拉近"], ["shake", "畫面震動"], ["vibrate", "手機震動"]]:
 		rows.append({"text": a[1], "right": "開" if v[a[0]] else "關", "cb": func() -> void:

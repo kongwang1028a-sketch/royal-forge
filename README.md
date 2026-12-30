@@ -1,4 +1,4 @@
-# 王都鍛造師 1.3
+# 王都鍛造師 1.3.1
 
 用 Godot **4.7.2 stable** 製作，請勿升級版本。
 
@@ -50,6 +50,7 @@ godot --headless --path . -s tests/test_forge.gd                              # 
 godot --headless --path . res://tests/test_game.tscn                          # 經濟、訂單、死亡、存檔、資料
 godot --headless --fixed-fps 60 --path . res://tests/test_plus.tscn          # 1.1 與 1.3 版的功能
 python3 tools/check_font.py                                                   # 字型有沒有缺字（改完台詞一定要跑）
+godot --headless --fixed-fps 60 --path . res://tests/coach_test.tscn          # 只照教學提示操作
 SEED=3 SKILL=0.8 godot --headless --fixed-fps 60 --path . res://tests/full_run.tscn   # 自動玩家通關
 ```
 `SKILL` 是自動玩家的閃避成功率。需要截圖時改用有螢幕的環境，並在最後加上 `-- <資料夾>`。

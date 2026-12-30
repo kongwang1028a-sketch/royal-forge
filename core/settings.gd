@@ -3,12 +3,15 @@ extends Node
 
 signal changed
 const PATH: String = "user://settings.cfg"
-## quality：auto（手機用低畫質，電腦用高畫質）、high、low
+## quality：auto（手機低、內建顯示中、獨立顯卡高，變慢時自動再降一級）、high、mid、low
 var values: Dictionary = {"quality": "auto", "color_label": false, "wide_timing": false, "shake": true, "near": true, "vibrate": true, "haze": true,
-	"f_counter": true, "f_skill": true, "f_infuse": true, "f_shop": true, "f_bounty": true, "f_elite": true, "f_map": true, "f_trial": true, "f_feats": true, "f_face": true, "f_parts": true, "f_pbr": true, "f_dof": true, "f_water": true, "volume": 0.8, "music": 0.6, "half_damage": false, "text_scale": 1.0, "keys": {}}
+	"f_counter": true, "f_skill": true, "f_infuse": true, "f_shop": true, "f_bounty": true, "f_elite": true, "f_map": true, "f_trial": true, "f_feats": true, "f_face": true, "f_parts": true, "f_pbr": true, "f_dof": true, "f_water": true, "auto_drop": 0, "forge_taught": 0, "volume": 0.8, "music": 0.6, "half_damage": false, "text_scale": 1.0, "keys": {}}
 var mobile: bool = false      # 手機或平板
 var touch: bool = false       # 正在用觸控操作：顯示虛擬按鍵，介面放大
 var low: bool = false         # 目前是否為低畫質
+var rich: bool = false        # 高畫質才有的水面反射、景深、4 倍柔邊
+var weak: bool = false        # 內建顯示晶片
+var gpu: String = ""
 
 
 func _ready() -> void:
@@ -19,10 +22,42 @@ func _ready() -> void:
 	mobile = OS.has_environment("FORGE_TOUCH") or OS.has_feature("mobile")
 	if OS.has_feature("web"):
 		mobile = bool(JavaScriptBridge.eval("matchMedia('(hover: none) and (pointer: coarse)').matches", true))
+		gpu = str(JavaScriptBridge.eval("(()=>{try{const g=document.createElement('canvas').getContext('webgl2'),x=g.getExtension('WEBGL_debug_renderer_info');const r=g.getParameter(x?x.UNMASKED_RENDERER_WEBGL:g.RENDERER);const l=g.getExtension('WEBGL_lose_context');l&&l.loseContext();return r}catch(e){return ''}})()", true))
+		weak = _weak(gpu)
+		var ask: String = str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('q')||''", true))      # 網址加 ?q=mid 可以指定畫質，測試用
+		if ask in ["low", "mid", "high"]:
+			values["quality"] = ask
+	else:
+		gpu = RenderingServer.get_video_adapter_name()
+		weak = _weak(gpu)
 	touch = mobile
 	get_window().size_changed.connect(_view)
 	_apply()
 	Controls.setup()
+
+
+func _weak(chip: String) -> bool:
+	var g: String = chip.to_lower()
+	if "nvidia" in g or "geforce" in g or "arc(tm) a" in g or "radeon rx" in g or "radeon pro" in g or "apple" in g:
+		return false
+	return "intel" in g or "radeon(tm) graphics" in g or "vega" in g or "swiftshader" in g or "llvmpipe" in g or "basic render" in g
+
+
+## 0 低、1 中、2 高
+func level() -> int:
+	match String(values["quality"]):
+		"low": return 0
+		"mid": return 1
+		"high": return 2
+	return maxi(0, (0 if mobile else (1 if weak else 2)) - int(values["auto_drop"]))
+
+
+func level_name() -> String:
+	return ["低", "中", "高"][level()]
+
+
+func next_quality() -> void:
+	put("quality", {"auto": "high", "high": "mid", "mid": "low", "low": "auto"}[values["quality"]])
 
 
 func put(key: String, value: Variant) -> void:
@@ -59,7 +94,9 @@ func _set_touch(on: bool) -> void:
 
 func _apply() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(float(values["volume"]), 0.0001)))
-	low = values["quality"] == "low" or (values["quality"] == "auto" and mobile)
+	low = level() == 0
+	rich = level() == 2
+	RenderingServer.directional_shadow_atlas_set_size(4096 if rich else 2048, true)
 	Sculpt.set_outline(not low)
 	_view()
 	get_tree().set_group("blob", "visible", low)
@@ -82,5 +119,5 @@ func _view() -> void:
 			dpr = float(OS.get_environment("FORGE_TOUCH"))
 		f = minf(1.5, f * clampf(13.0 / 24.0 * dpr / base, 1.0, 1.5))
 	w.content_scale_factor = f
-	w.scaling_3d_scale = clampf((600.0 if low else 1300.0) / size.y, 0.35, 1.0)
-	w.msaa_3d = Viewport.MSAA_DISABLED if low else Viewport.MSAA_4X
+	w.scaling_3d_scale = clampf([600.0, 800.0, 1300.0][level()] / size.y, 0.35, 1.0)
+	w.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][level()]

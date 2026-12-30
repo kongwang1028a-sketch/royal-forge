@@ -21,6 +21,7 @@ var risk_label: Label
 var magnet_label: Label
 ## 故事模式由 Main 填入：recipe、carbon、purity、name、thermo、bellows、anvil、tired。空的代表練習模式。
 var ctx: Dictionary = {}
+var coach: ForgeCoach
 var _run: int = 0                # 每次重開 +1，讓舊的等待流程失效
 
 
@@ -29,6 +30,7 @@ func _ready() -> void:
 	add_child(world)
 	ui = ForgeUI.new()
 	add_child(ui)
+	coach = ForgeCoach.new(ui)
 	ui.weapon_chosen.connect(func(id: String) -> void:
 		weapon_id = id
 		spare_ingots = 0
@@ -83,7 +85,10 @@ func _clear_view() -> void:
 func _new_session() -> void:
 	_run += 1
 	s = ForgeSession.new(bal, weapon_id, weapons[weapon_id])
-	s.wide_timing = Settings.values["wide_timing"]
+	coach.start()
+	s.safe = coach.full
+	ui.terse = coach.full
+	s.wide_timing = Settings.values["wide_timing"] or coach.full
 	s.struck.connect(_on_struck)
 	s.scrapped.connect(_on_scrapped)
 	s.shaped.connect(_on_shaped)
@@ -180,7 +185,7 @@ func _enter_anvil() -> void:
 func _strike() -> void:
 	if Settings.touch:
 		ui.fold_note(true)
-	if busy or s == null or s.step != ForgeSession.Step.FORGE or s.in_furnace:
+	if busy or coach.holding() or s == null or s.step != ForgeSession.Step.FORGE or s.in_furnace:
 		return
 	if s.strike() == "cold":
 		Audio.play("hit_cold", -4.0)
@@ -197,7 +202,7 @@ func _on_struck(judgement: String, damage: float) -> void:
 		ui.gauge.hit_color = ForgeUI.BAD
 	else:
 		Audio.play("hit_" + judgement, 0.0, lerpf(1.06, 0.94, s.progress / 100.0) * randf_range(0.985, 1.015))
-		var info: Array = {"perfect": ["完美", ForgeUI.HOT], "good": ["良好", ForgeUI.GOOD], "miss": ["失誤", ForgeUI.MUTED]}[judgement]
+		var info: Array = {"perfect": ["完美", ForgeUI.HOT], "good": ["良好", ForgeUI.GOOD], "miss": ["太早" if s.last_err < 0.0 else "太晚", ForgeUI.MUTED]}[judgement]
 		ui.toast(info[0], info[1], 0.35)
 		ui.gauge.hit_color = info[1]
 	ui.gauge.hit_flash = 1.0
@@ -281,6 +286,7 @@ func _magnet() -> void:
 	if s == null or s.step != ForgeSession.Step.QUENCH:
 		return
 	var sticks: bool = s.magnet_sticks()
+	coach.tested = coach.tested or not sticks
 	if sticks:
 		Audio.play("magnet")
 	else:
@@ -401,7 +407,9 @@ func finish_weapon() -> void:
 	world.polish()
 	world.go("show", 0.8, Vector3(58, 0, 6))
 	Audio.play("finish")
-	ui.show_result(s, ForgeReport.diagnose(s), spare_ingots)
+	var first: bool = coach.full
+	Settings.put("forge_taught", mini(9, int(Settings.values["forge_taught"]) + 1))
+	ui.show_result(s, ForgeReport.diagnose(s), spare_ingots, first and not ctx.is_empty())
 
 
 func _on_scrapped(reason: String) -> void:
@@ -413,7 +421,7 @@ func _on_scrapped(reason: String) -> void:
 	ui.bottom.hide()
 	ui.status_panel.hide()
 	ui.set_note("", "")
-	ui.show_scrap(reason, spare_ingots)
+	ui.show_scrap(reason, spare_ingots, coach.on and not ctx.is_empty())
 
 
 # ---- 輸入 ----
@@ -426,12 +434,17 @@ func _on_action(a: String) -> void:
 		"settings":
 			ui.toggle_settings()
 			if s:
-				s.wide_timing = Settings.values["wide_timing"]
+				s.wide_timing = Settings.values["wide_timing"] or coach.full
 		"title_from_settings":
 			ui.toggle_settings()
 			show_title()
 		"title": show_title()
 		"again": begin_smelt()
+		"redo":
+			_new_session()
+			s.carbon = ctx["carbon"]
+			ingot_purity = ctx["purity"]
+			begin_forge()
 		"again_ingot", "forge": begin_forge()
 		"toggle": _toggle()
 		"strike": _strike()
@@ -470,6 +483,10 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("menu") and not (e is InputEventKey and e.physical_keycode == KEY_I):
 		_on_action("settings")
 		return
+	if coach.holding():
+		if e.is_action_pressed("forge_main") or e.is_action_pressed("forge_next"):
+			coach.close_card()
+		return
 	if ui.settings_panel or s == null or busy:
 		return
 	if e.is_action_pressed("forge_main"):
@@ -501,12 +518,13 @@ func _process(dt: float) -> void:
 	var grinding: bool = false
 	var fire: float = 0.35
 	if s and not paused:
-		if not busy:
+		coach.step(dt, s, busy, normalize_n)
+		if not busy and not coach.holding():
 			s.update(dt, _primary_held(), _steer())
 		if s.step == ForgeSession.Step.DONE and not busy:
 			finish_weapon()
 		_present()
-		blowing = s.bellows and not busy
+		blowing = s.bellows and not busy and not coach.holding()
 		if Settings.touch and blowing:
 			ui.fold_note(true)
 		grinding = s.step == ForgeSession.Step.GRIND and not busy

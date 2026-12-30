@@ -57,6 +57,7 @@ func press(text: String, root: Node = self) -> void:
 
 
 func _ready() -> void:
+	Settings.values["forge_taught"] = 9      # 測試直接操作，不看教學
 	out = OS.get_cmdline_user_args()[0]
 	m = Main.new()
 	add_child(m)

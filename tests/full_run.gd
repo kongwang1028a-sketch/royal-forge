@@ -550,6 +550,7 @@ func region(id: String, arena: String, w: Dictionary) -> void:
 
 
 func _ready() -> void:
+	Settings.values["forge_taught"] = 9      # 測試直接操作，不看教學
 	if OS.get_cmdline_user_args().size() > 0:
 		out = OS.get_cmdline_user_args()[0]
 	var sd: int = int(OS.get_environment("SEED")) if OS.has_environment("SEED") else 11

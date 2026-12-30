@@ -37,6 +37,13 @@ var cold_loss: float = 0.0
 var crack_loss: float = 0.0
 var purity_gain: float = 0.0
 
+# 教學用
+var safe: bool = false           # 不會燒毀、敲裂、淬裂
+var warmup: int = 0              # 還有幾下試敲不算分
+var grind_warm: float = 0.0      # 指針要先留在綠色裡這麼久，才開始計時
+var last_err: float = 0.0        # 上一下的誤差，負數是太早
+var last_judgement: String = ""
+
 var normalize_count: int = 0
 var medium: String = "oil"
 var quench_t: float = 0.0
@@ -49,6 +56,7 @@ var temper_rate: float = 0.0
 var grind_angle: float = 20.0
 var grind_vel: float = 0.0
 var grind_time: float = 0.0
+var grind_clock: float = 0.0
 var grind_good: float = 0.0
 var grind_phase: float = 0.0
 var result: Dictionary = {}
@@ -107,8 +115,11 @@ func _update_heat(dt: float, held: bool) -> void:
 			(float(f["rise"]) if bellows else float(f["fall"])) * dt)
 	if in_furnace:
 		temp = ForgeMath.heat_step(temp, furnace, dt)
+		if safe:
+			temp = minf(temp, ForgeMath.burn_temp(carbon) - 40.0)
 	else:
-		temp = ForgeMath.cool_step(temp, dt)
+		if warmup <= 0:
+			temp = ForgeMath.cool_step(temp, dt)
 		beat_clock += dt
 	var now_burning: bool = temp > ForgeMath.burn_temp(carbon)
 	if now_burning != is_burning:
@@ -144,13 +155,19 @@ func strike() -> String:
 	if k <= last_beat:
 		return ""
 	last_beat = k
-	var err: float = absf(beat_clock - float(k) * beat)
+	last_err = beat_clock - float(k) * beat
+	var err: float = absf(last_err)
 	var suffix: String = "_wide" if wide_timing else ""
 	var judgement: String = "miss"
 	if err <= float(s["perfect" + suffix]):
 		judgement = "perfect"
 	elif err <= float(s["good" + suffix]):
 		judgement = "good"
+	last_judgement = judgement
+	if warmup > 0:
+		warmup -= 1
+		struck.emit(judgement, 0.0)
+		return judgement
 	var score: float = s["score_" + judgement]
 	scores.append(score)
 	if judgement != "miss" and temp >= float(s["purity_temp"]) and purity_gain < float(s["purity_gain_max"]) - 1e-6:
@@ -158,7 +175,7 @@ func strike() -> String:
 		purity = minf(1.0, purity + float(s["purity_gain"]))
 	var r: Dictionary = ForgeMath.strike(temp, score)
 	progress = minf(100.0, progress + float(r["progress"]))
-	var damage: float = r["damage"]
+	var damage: float = 0.0 if safe else float(r["damage"])
 	cold_loss += damage
 	struck.emit(judgement, damage)
 	if damage > 0.0:
@@ -203,7 +220,7 @@ func quench() -> void:
 	if step != Step.QUENCH:
 		return
 	quench_t = temp
-	cracked = rng.randf() < risk()
+	cracked = not safe and rng.randf() < risk()
 	is_burning = false
 	burning.emit(false)
 	step = Step.TEMPER
@@ -226,12 +243,16 @@ func finish_temper() -> void:
 # ---- 7. 研磨 ----
 func _update_grind(dt: float, steer: float) -> void:
 	var g: Dictionary = bal["grind"]
-	grind_time += dt
-	var push: float = sin(grind_time * 1.3 + grind_phase) + 0.7 * sin(grind_time * 2.9 + grind_phase * 2.0)
+	grind_clock += dt
+	var push: float = sin(grind_clock * 1.3 + grind_phase) + 0.7 * sin(grind_clock * 2.9 + grind_phase * 2.0)
 	grind_vel += (push * float(g["drift"]) + steer * float(g["control"]) - grind_vel * float(g["damping"])) * dt
 	grind_angle = clampf(grind_angle + grind_vel * dt, 0.0, 40.0)
 	if grind_angle <= 0.0 or grind_angle >= 40.0:
 		grind_vel = 0.0
+	if grind_warm > 0.0:
+		grind_warm -= dt if grind_in_band() else 0.0
+		return
+	grind_time += dt
 	if grind_in_band():
 		grind_good += dt
 	if grind_time >= float(g["seconds"]):

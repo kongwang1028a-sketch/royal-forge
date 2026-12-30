@@ -39,6 +39,7 @@ var settings_panel: Control
 var _toast_tween: Tween
 var hold_button: Button
 var story: bool = false
+var terse: bool = false          # 教學時收起長篇筆記，只留色票
 var show_temp: float = -1.0
 
 
@@ -148,6 +149,7 @@ func button(text: String, act: String, primary: bool = false) -> Button:
 			b.text = b.text.trim_suffix(k)
 		b.custom_minimum_size = Vector2(150, 84)
 	b.focus_mode = Control.FOCUS_NONE
+	b.set_meta("act", act)
 	if act == "strike":
 		b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS  # 按下就算，不等放開，節奏才準
 	b.add_theme_font_override("font", bold)
@@ -219,7 +221,7 @@ func set_note(title: String, body: String, colors: Array = []) -> void:
 	note_panel.visible = title != ""
 	note_title.text = title
 	note_body.text = body
-	fold_note(false)
+	fold_note(terse)
 	for c: Node in note_swatches.get_children():
 		note_swatches.remove_child(c)
 		c.queue_free()
@@ -317,6 +319,14 @@ func row() -> HBoxContainer:
 	return h
 
 
+func find_button(act: String) -> Button:
+	for h: Node in bottom_box.get_children():
+		for b: Node in h.get_children():
+			if b is Button and b.get_meta("act", "") == act:
+				return b
+	return null
+
+
 func hint(text: String) -> Label:
 	var l: Label = _label(text, 23, MUTED)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -327,6 +337,7 @@ func hint(text: String) -> Label:
 ## 按住型按鈕，和空白鍵相同
 func add_hold(h: HBoxContainer, text: String) -> void:
 	hold_button = button(text, "", true)
+	hold_button.set_meta("act", "hold")
 	if Settings.touch:
 		hold_button.custom_minimum_size = Vector2(230, 104)
 	h.add_child(hold_button)
@@ -378,6 +389,7 @@ func show_smelt(sm: Dictionary) -> void:
 	var h: HBoxContainer = row()
 	h.add_child(_label("鐵礦石固定 %d 份" % int(sm["ore"]), 23, MUTED))
 	var b: Button = button("封爐冶煉", "", true)
+	b.set_meta("act", "smelt")
 	b.pressed.connect(func() -> void:
 		Audio.play("click")
 		smelt_pressed.emit(int(charcoal.value), air.value))
@@ -459,7 +471,7 @@ func show_title(weapons: Dictionary, history: Array) -> void:
 	v.add_child(d)
 
 
-func show_result(s: ForgeSession, note: Dictionary, spare: int) -> void:
+func show_result(s: ForgeSession, note: Dictionary, spare: int, redo: bool = false) -> void:
 	var v: VBoxContainer = _overlay(0.0, 0, 0, [])
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var p: PanelContainer = PanelContainer.new()
@@ -475,8 +487,9 @@ func show_result(s: ForgeSession, note: Dictionary, spare: int) -> void:
 	mid.alignment = BoxContainer.ALIGNMENT_CENTER
 	mid.add_theme_constant_override("separation", 8)
 	top.add_child(mid)
-	mid.add_child(_label(note["title"], 38, INK, serif))
-	mid.add_child(_wrap(_label(note["tip"], 25, Color("#e2cfb8")), 780))
+	var fine: bool = r["grade"] in ["S", "A"] and note["id"] != "fine"      # 打得好就先稱讚，再說還能怎麼進步
+	mid.add_child(_label("打得漂亮" if fine else String(note["title"]), 38, INK, serif))
+	mid.add_child(_wrap(_label(("還能更好：" if fine else "") + String(note["tip"]), 25, Color("#e2cfb8")), 780))
 	mid.add_child(_label("品質 %.1f　　可賣 %d G" % [r["quality"], r["price"]], 27, HOT, bold))
 	var g: HBoxContainer = HBoxContainer.new()
 	g.add_theme_constant_override("separation", 40)
@@ -493,23 +506,25 @@ func show_result(s: ForgeSession, note: Dictionary, spare: int) -> void:
 		c.add_child(_label("%.1f" % a[1], 36, INK if a[3] else BAD, bold))
 		c.add_child(_label(a[2], 20, MUTED))
 		g.add_child(c)
-	_result_buttons(v, spare)
+	_result_buttons(v, spare, redo)
 
 
-func show_scrap(reason: String, spare: int) -> void:
+func show_scrap(reason: String, spare: int, redo: bool = false) -> void:
 	var v: VBoxContainer = _overlay(0.55, Control.SIZE_SHRINK_CENTER, Control.SIZE_SHRINK_CENTER, [0, 0, 0, 0])
 	for a: Array in [["這塊鋼報廢了", 76, BAD, serif], [reason, 30, INK, null]]:
 		var l: Label = _label(a[0], a[1], a[2], a[3])
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(l)
-	_result_buttons(v, spare)
+	_result_buttons(v, spare, redo)
 
 
-func _result_buttons(v: VBoxContainer, spare: int) -> void:
+func _result_buttons(v: VBoxContainer, spare: int, redo: bool = false) -> void:
 	var h: HBoxContainer = HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_theme_constant_override("separation", 18)
 	v.add_child(h)
+	if redo:
+		h.add_child(button("重打這一把　不花鋼錠和時間", "redo"))
 	if story:
 		h.add_child(button("完成　回到店裡" if not Game.away() else "完成　回到營地", "finish_story", true))
 		return
@@ -535,12 +550,17 @@ func toggle_settings() -> void:
 	v.add_theme_constant_override("separation", 16)
 	p.add_child(v)
 	v.add_child(_label("設定", 44, INK, serif))
-	var hq: CheckButton = CheckButton.new()
-	hq.text = "高畫質（關掉會比較順）"
-	hq.focus_mode = Control.FOCUS_NONE
-	hq.button_pressed = not Settings.low
-	hq.toggled.connect(func(on: bool) -> void: Settings.put("quality", "high" if on else "low"))
-	v.add_child(hq)
+	var lv: Button = button("畫質：%s" % Settings.level_name(), "")
+	lv.pressed.connect(func() -> void:
+		Settings.put("quality", ["high", "low", "mid"][Settings.level()])      # 低→高→中→低
+		lv.text = "畫質：%s" % Settings.level_name())
+	v.add_child(lv)
+	var teach: CheckButton = CheckButton.new()
+	teach.text = "鍛造教學（下一把從頭帶一次）"
+	teach.focus_mode = Control.FOCUS_NONE
+	teach.button_pressed = int(Settings.values["forge_taught"]) < 3
+	teach.toggled.connect(func(yes: bool) -> void: Settings.put("forge_taught", 0 if yes else 3))
+	v.add_child(teach)
 	for a: Array in [["color_label", "用文字標示鋼的顏色"], ["wide_timing", "放寬敲打與研磨判定"], ["shake", "畫面震動"]]:
 		var c: CheckButton = CheckButton.new()
 		c.text = a[1]

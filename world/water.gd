@@ -42,7 +42,7 @@ static func create(s: Stage) -> Water:
 
 
 func apply_quality() -> void:
-	var on: bool = not Settings.low and Plus.on("water")
+	var on: bool = Settings.rich and Plus.on("water")
 	m.set_shader_parameter("real", 1.0 if on else 0.0)
 	if on and view == null:
 		view = SubViewport.new()
