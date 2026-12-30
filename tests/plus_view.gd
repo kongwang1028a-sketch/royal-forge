@@ -74,7 +74,9 @@ func _ready() -> void:
 			if not got.has(m.hud.d_name.text) and got.size() < 4:
 				got[m.hud.d_name.text] = true
 
-				await frames(60); await shot("06客人_" + m.hud.d_name.text)
+				RenderingServer.render_loop_enabled = true      # 頭像需要真的繪製
+				m.hud._face(m.hud.d_name.text, m.stage.people["guest"]._d if m.stage.people.has("guest") else {})
+				await frames(40); await shot("06客人_" + m.hud.d_name.text)
 			m.hud.press_advance()
 	m.plus.infuse_pick(arms["spear"]); await frames(4); await shot("07鑲嵌"); m.menu.on_close = Callable(); m.menu.close()
 	m.plus.feats_menu(Callable()); await frames(4); await shot("08成就"); m.menu.on_close = Callable(); m.menu.close()

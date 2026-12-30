@@ -62,7 +62,7 @@ static func _shoot(host: Node, key: String, look: Dictionary, ready_cb: Callable
 	await host.get_tree().process_frame
 	if is_instance_valid(v):
 		var img: Image = v.get_texture().get_image()
-		if img:
+		if img and img.get_used_rect().has_area():      # 拍到空白（例如畫面暫停繪製）就不留，下次再拍
 			_done[key] = ImageTexture.create_from_image(img)
 			if ready_cb.is_valid():
 				ready_cb.call()
