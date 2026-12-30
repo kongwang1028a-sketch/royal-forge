@@ -1065,7 +1065,15 @@ func _lens(dt: float) -> void:
 	var show: bool = reveal > 0.0 and boss != null and is_instance_valid(boss)
 	var talk: bool = focus != Vector3.INF
 	var at: Vector3 = boss.position + Vector3(0, 1.4, 0) if show else (focus + Vector3(0, 0.8, 0) if talk else Vector3.ZERO)
-	dof.step(dt, show or talk, cam, at, Vector2(0.4, 0.36) if show else Vector2(0.26, 0.26))
+	var inner: Vector2 = Vector2(0.4, 0.36) if show else Vector2(0.26, 0.26)
+	if talk and not show:      # 主角和旁邊的人都要清楚
+		var h: float = cam.get_viewport().get_visible_rect().size.y
+		var c: Vector2 = cam.unproject_position(at)
+		for n: Variant in people.values() + [player, companion]:
+			if n != null and is_instance_valid(n) and n.position.distance_to(focus) < 4.0:
+				var d: Vector2 = (cam.unproject_position(n.position + Vector3(0, 0.8, 0)) - c).abs() / h
+				inner = inner.max(Vector2(minf(d.x + 0.16, 0.62), minf(d.y + 0.2, 0.5)))
+	dof.step(dt, show or talk, cam, at, inner)
 	if water:
 		water.step(dt)
 
