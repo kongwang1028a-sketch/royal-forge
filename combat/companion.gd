@@ -8,6 +8,7 @@ var skill_cd: float = 5.0
 var atk_cd: float = 1.0
 var mode_t: float = 0.0
 var down_t: float = 0.0
+var side: float = 1.0      # 跟在主角的左邊或右邊
 const WEAPON: Dictionary = {"kai": "sword", "ada": "spear", "noa": "", "baro": "axe", "mila": ""}
 const SKILL_CD: Dictionary = {"kai": 11.0, "ada": 9.0, "noa": 14.0, "baro": 15.0, "mila": 15.0}
 
@@ -34,11 +35,13 @@ func update(dt: float) -> void:
 		return
 	var p: Player = stage.player
 	var foe: Enemy = stage.nearest_enemy(position, 9.0, true)
-	var goal: Vector3 = p.position - p.forward() * 1.7 + p.forward().rotated(Vector3.UP, PI / 2.0) * 1.2
+	var goal: Vector3 = p.position - p.forward() * 1.7 + p.forward().rotated(Vector3.UP, PI / 2.0) * 1.2 * side
 	var ranged: bool = id in ["ada", "noa", "mila"]
 	if foe and p.position.distance_to(position) < 11.0:
 		var d: Vector3 = flat_to(foe.position)
+		d = d.rotated(Vector3.UP, 0.35 * side)      # 兩位同伴從不同方向靠近
 		goal = foe.position - d.normalized() * (5.5 if ranged else foe.radius + 1.3)
+		d = flat_to(foe.position)
 		if mode_t <= 0.0:
 			face(d, dt)
 		if atk_cd <= 0.0 and d.length() < (8.0 if ranged else foe.radius + 1.9):
@@ -96,7 +99,7 @@ func _skill(foe: Enemy) -> void:
 			stage.number(p.position, "+25", Color("#8fe8a0"))
 			stage.number(position, "安靜下來", Color("#cfe4ff"), true)
 	Audio.play("skill", -4.0)
-	skill_cd = SKILL_CD[id]
+	skill_cd = SKILL_CD[id] * (1.25 if stage.mates.size() > 1 else 1.0)
 
 
 func take(_dmg: float, from: Vector3) -> bool:

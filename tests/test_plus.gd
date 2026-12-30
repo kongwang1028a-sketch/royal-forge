@@ -60,6 +60,9 @@ func _ready() -> void:
 	await elites()
 	await service()
 	await trial()
+	await parts()
+	await pair()
+	await tales()
 	await switches()
 	print("通過 %d 項，失敗 %d 項" % [passed, failed])
 	get_tree().quit(1 if failed else 0)
@@ -332,6 +335,156 @@ func trial() -> void:
 		check(m.menu.list.get_children().any(func(b: Node) -> bool: return b is Button and (b as Button).text == "回王都"), id + " 能回王都")
 		m.menu.on_close = Callable()
 		m.menu.close()
+
+
+func parts() -> void:
+	for id: String in ["golem", "treant", "beast", "blackknight", "king"]:
+		Game.st["flags"].erase("beat_" + id)
+		await enter(id, String(Game.load_json("stages")[id]["spawns"].keys()[0]))
+		var b: Enemy = m.stage.boss
+		check(b != null and b.limbs.size() >= 2, id + " 有部位")
+		b.wake()
+		await calm()
+		var before: int = 0
+		for v: Variant in (Game.st["items"] as Dictionary).values(): before += int(v)
+		for i: int in b.limbs.size():
+			b._break(i)
+			check(b.limbs[i]["broken"], "%s 部位 %d 打斷" % [id, i])
+			await frames(4)
+		var after: int = 0
+		for v: Variant in (Game.st["items"] as Dictionary).values(): after += int(v)
+		check(after > before, id + " 打斷會掉素材")
+		check(not b._attacks().is_empty(), id + " 打斷後還有招式")
+		m.stage.player.mercy = 99.0
+		b.state = "chase"
+		await frames(240)
+		check(is_instance_valid(b) and not b.dead, id + " 打斷後仍正常行動")
+	Settings.values["f_parts"] = false
+	await enter("golem", String(Game.load_json("stages")["golem"]["spawns"].keys()[0]))
+	check(m.stage.boss.limbs.is_empty(), "關閉後沒有部位")
+	Settings.values["f_parts"] = true
+
+
+func pair() -> void:
+	Game.st["flags"].erase("ending")
+	Game.set_flag("departed")
+	Game.st["party"] = ["kai", "ada", "baro"]
+	Game.st["companion"] = "kai"
+	Game.st["companion2"] = ""
+	await enter("treant", String(Game.load_json("stages")["treant"]["spawns"].keys()[0]))
+	var one: float = m.stage.boss.max_hp
+	check(m.stage.mates.size() == 1, "一位同伴")
+	Game.st["companion2"] = "baro"
+	m.stage_refresh()
+	check(m.stage.mates.size() == 2, "旅途中加入的同伴馬上出現")
+	await enter("treant", String(Game.load_json("stages")["treant"]["spawns"].keys()[0]))
+	check(m.stage.mates.size() == 2 and is_equal_approx(m.stage.boss.max_hp, one * 1.4), "兩位同伴，頭目更耐打")
+	await enter("swamp", "camp")
+	m.party_menu()
+	(m.menu.list.get_child(1) as Button).pressed.emit()      # 艾妲：換掉較早加入的凱爾
+	await frames(2)
+	check(Game.st["companion"] == "baro" and Game.st["companion2"] == "ada", "換夥伴")
+	m.menu.on_close = Callable()
+	m.menu.close()
+	m.party_changed = false
+
+
+## 自動按完對話；有選項時選第 n 個
+func drive(n: int) -> void:
+	await frames(3)
+	for i: int in 4000:
+		if m.hud.d_choices.get_child_count() > 0:
+			(m.hud.d_choices.get_child(mini(n, m.hud.d_choices.get_child_count() - 1)) as Button).pressed.emit()
+			await frames(2)
+		elif m.hud.dialog.visible: m.hud.press_advance()
+		elif not m.busy and not m.hud.dialog.visible: return
+		await get_tree().process_frame
+	check(false, "對話卡住")
+
+
+func tales() -> void:
+	Game.st["flags"].erase("ending")
+	Game.st["love"] = ""
+	Game.st["endings"] = []
+	for id: String in Story.love:
+		check(int(Story.love[id]["age"]) >= 20, id + " 成年")
+		Game.st["affinity"][id] = 70
+	await enter("town", "church")
+	Game.st["minutes"] = 700.0
+	check(m.tales.date_rows("kai", Vector3.ZERO)[0]["off"], "白天不能約會")
+	Game.st["minutes"] = 1050.0
+	check(not m.tales.date_rows("kai", Vector3.ZERO)[0]["off"], "傍晚可以約會")
+	m.tales.date("kai", m.stage.player.position)
+	await drive(0)
+	check(int(Game.st["flags"]["dates_kai"]) == 1, "第一次約會")
+	check(m.tales.date_rows("kai", Vector3.ZERO)[0]["off"], "一天一次")
+	m.tales.date("kai", m.stage.player.position)
+	await drive(1)
+	check(Game.st["love"] == "" and int(Game.st["flags"]["dates_kai"]) == 1, "婉拒告白，之後還能再聽")
+	m.tales.date("kai", m.stage.player.position)
+	await drive(0)
+	check(Game.st["love"] == "kai", "成為戀人")
+	check(Game.best_companions() == ["kai"], "戀人一定同行")
+	check(not m.tales.next_date("ada").has("confess"), "其他人仍可以出門")
+	Game.st["flags"]["dates_ada"] = 1
+	check(m.tales.next_date("ada").is_empty(), "其他人不會再告白")
+	# 瑪琳的藥
+	Game.st["flags"].erase("med_done")
+	Game.st["gold"] = 500
+	await enter("shop", "door")
+	m.tales.medicine(Vector3.ZERO)
+	for i: int in 2000:
+		if m.menu.is_open: break
+		if m.hud.dialog.visible: m.hud.press_advance()
+		await get_tree().process_frame
+	(m.menu.list.get_child(1) as Button).pressed.emit()
+	await calm()
+	check(Game.has("med_done") and int(Game.st["gold"]) in [320, 350, 380], "買藥 %d" % Game.st["gold"])
+	# 品評會
+	var gold: int = int(Game.st["gold"])
+	var fame: int = int(Game.st["fame"])
+	var count: int = (Game.st["weapons"] as Array).size()
+	give("sword", 95.0, 60.0)
+	m.busy = true
+	m.tales.contest()
+	for i: int in 30:      # 等到選項出現
+		await get_tree().process_frame
+	(m.hud.d_choices.get_child(0) as Button).pressed.emit()
+	for i: int in 3000:
+		if int(Game.st["fame"]) > fame: break
+		if m.hud.dialog.visible: m.hud.press_advance()
+		await get_tree().process_frame
+	m.hud.close_dialog()
+	m.busy = false
+	check(int(Game.st["fame"]) >= fame + 40 and int(Game.st["gold"]) >= gold + 500, "品評會第一名 %d %d" % [int(Game.st["fame"]) - fame, int(Game.st["gold"]) - gold])
+	check((Game.st["weapons"] as Array).size() == count + 1, "作品會還回來")
+	# 結局
+	Game.st["flags"]["sia_quality"] = 0.0
+	check(not Story.ending_open("seal") and Story.ending_open("snap"), "隱藏結局要準備")
+	Game.st["flags"]["sia_quality"] = 80.0
+	Game.st["sold"] = 5
+	Game.st["sold_quality"] = 450.0
+	check(Story.ending_open("seal"), "條件足夠時開放（名聲 %.0f）" % Game.reputation())
+	for i: int in 4:
+		m.busy = true
+		m.tales.pick_ending()
+		await frames(4)
+		(m.hud.d_choices.get_child(i) as Button).pressed.emit()
+		for k: int in 6000:
+			if (Game.st["endings"] as Array).size() > i: break
+			if m.hud.dialog.visible: m.hud.press_advance()
+			await get_tree().process_frame
+		m.hud.close_dialog()
+		m.busy = false
+	check((Game.st["endings"] as Array).size() == 4 and Plus.value("endings") == 4, "四種結局都能看")
+	var text: String = JSON.stringify(Game.st)
+	check(text.length() > 100, "存檔可寫出")
+	# 每個事件都能觸發，台詞說話者格式正確
+	for e: Dictionary in Story.data["events"]:
+		for l: String in e.get("lines", []): check("|" in l, "%s 台詞格式" % e["id"])
+	Plus.new_cycle()
+	check(Game.st["love"] == "" and (Game.st["endings"] as Array).size() == 4, "二周目保留結局紀錄、重新開始感情")
+	for e: Dictionary in Story.data["events"]: Game.st["flags"]["ev_" + String(e["id"])] = 1
 
 
 func switches() -> void:

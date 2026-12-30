@@ -440,6 +440,18 @@ func work_day() -> void:
 		var hrc: float = HRC[want]
 		await craft(want, CARB[want], hrc)
 	await ready_()
+	if Game.has("ev_fever") and not Game.has("med_done"):
+		await use("npc", "mother")
+		for i: int in 400:
+			if m.menu.is_open: break
+			if m.hud.dialog.visible: m.hud.press_advance()
+			await frame()
+		await shot("買藥")
+		if await pick("用夜晶") or await pick("買醫生"):
+			await ready_()
+			log_("瑪琳吃了藥")
+		else:
+			await close()
 	if (Game.st["orders"] as Dictionary).has("sia") and not Game.has("chapter1"):
 		for w: Dictionary in Game.st["weapons"]:
 			if w["recipe"] == "dagger" and float(w["hrc"]) >= 57.0:
@@ -452,6 +464,43 @@ func work_day() -> void:
 			if w["recipe"] == Game.st["orders"][id]["weapon"]:
 				w["keep"] = true
 	await shop_day()
+
+
+## 傍晚約會：從王都門口找人
+func date_night() -> void:
+	await ready_()
+	if Game.st["stage"] != "town":
+		await travel("town", "gate")
+		await ready_()
+	var id: String = "kai" if item("npc", "ada").is_empty() else "ada"
+	if item("npc", id).is_empty() or Game.minutes() < 1020:
+		return
+	await use("npc", id)
+	for i: int in 400:
+		if m.menu.is_open: break
+		if m.hud.dialog.visible: m.hud.press_advance()
+		await frame()
+	if await pick("一起出門走走"):
+		await ready_()
+		log_("和%s約會，好感 %d，戀人「%s」" % [id, Game.affinity(id), Game.st["love"]])
+	else:
+		await close()
+
+
+func lake_trip() -> void:
+	await ready_()
+	if Game.st["stage"] != "town":
+		await travel("town", "gate")
+		await ready_()
+	await use("gate")
+	await pick("鏡湖")
+	while Game.st["stage"] != "lake": await frame()
+	await ready_()
+	await shot("鏡湖")
+	var ok: bool = await fight(150.0)
+	await wait(2.5)
+	await ready_()
+	log_("鏡湖：%s 魔物清除=%s" % ["存活" if ok else "倒下", Game.has("lake_clear")])
 
 
 func field_trip(hunt: float) -> void:
@@ -533,10 +582,12 @@ func _ready() -> void:
 		await work_day()
 		await town_visit()
 		if Game.minutes() < 1080 and float(Game.st["fatigue"]) < 75.0:
-			await field_trip(60.0)
+			if Game.has("lake_open") and not Game.has("lake_clear"): await lake_trip()
+			else: await field_trip(60.0)
+		await date_night()
 		await sleep_or_home()
 		log_("—— 一天結束，事件 %s" % [Game.st["flags"].keys().filter(func(k: String) -> bool: return k.begins_with("ev_"))])
-		if int(Game.st["day"]) > 15:
+		if int(Game.st["day"]) > 26:
 			push_error("劇情卡住")
 			get_tree().quit(1)
 			return
@@ -582,11 +633,14 @@ func _ready() -> void:
 	await pick("更換同行夥伴")
 	await shot("夥伴")
 	await pick("巴洛")
+	await shot("兩位夥伴")
+	await pick("決定")
 	await wait(1.0)
 	await region("snow", "beast", hero)
 	await travel("snow", "north")
 	await use("exit", "waste")
 	while Game.st["stage"] != "waste": await frame()
+	log_("同行：%s、%s" % [Game.st["companion"], Game.st["companion2"]])
 	Game.st["companion"] = "mila"
 	await region("waste", "blackknight", hero)
 	await travel("waste", "north")
@@ -609,6 +663,8 @@ func _ready() -> void:
 		await wait(0.2)
 	assert(Game.has("credits") and Game.st["stage"] == "shop")
 	await shot("結局後")
+	assert(not (Game.st["endings"] as Array).is_empty())
+	log_("結局 %s，戀人「%s」" % [Game.st["endings"], Game.st["love"]])
 	log_("全劇通關。倒下 %d 次，遊戲內 %.0f 分鐘" % [deaths, float(Game.st["play_seconds"]) / 60.0])
 	await sleep_or_home()
 	log_("結局後可以繼續經營")

@@ -45,7 +45,7 @@ func new_game() -> void:
 		"potions": int(bal["player"]["potions"]), "meal_bonus": 0, "items": (s["items"] as Dictionary).duplicate(),
 		"ingots": [], "weapons": [], "equipped": "", "display": [], "smelting": {}, "affinity": {}, "chatted": {},
 		"orders": {}, "order_idx": {}, "next_order": {}, "flags": {}, "upgrades": [], "drop": {},
-		"checkpoint": {"stage": "town", "spawn": "church"}, "debt_days": 0, "companion": "", "party": [], "kills": {},
+		"checkpoint": {"stage": "town", "spawn": "church"}, "debt_days": 0, "companion": "", "companion2": "", "love": "", "endings": [], "party": [], "kills": {},
 		"mined": {}, "slain": {}, "stage": "shop", "spawn": "bed", "uid": 0, "sold": 0, "sold_quality": 0.0, "history": [], "play_seconds": 0.0,
 	}
 	st.merge(Plus.fresh())
@@ -432,6 +432,9 @@ func best_companions() -> Array[String]:
 	for id: String in customers:
 		top = maxi(top, affinity(id))
 	var out: Array[String] = []
+	if String(st["love"]) != "":      # 戀人一定會來
+		out.append(st["love"])
+		return out
 	if top < 25:
 		out.append("kai")
 		return out

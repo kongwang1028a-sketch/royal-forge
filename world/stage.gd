@@ -2,6 +2,7 @@ class_name Stage
 extends Node3D
 ## 一個可以走動的地點：佈景、碰撞、互動點、敵人、投射物、鏡頭、日夜光線。
 
+signal mini_down
 signal interact(item: Dictionary)
 signal player_dead(pos: Vector3)
 signal boss_down(id: String)
@@ -12,6 +13,7 @@ var half: Vector2
 var safe: bool = false
 var player: Player
 var companion: Companion
+var mates: Array[Companion] = []      # 同行的夥伴，最多兩位；companion 是第一位
 var enemies: Array[Enemy] = []
 var shots: Array[Dictionary] = []
 var circles: Array[Vector3] = []      # x, z, 半徑
@@ -65,10 +67,8 @@ static func create(id_: String, spawn: String) -> Stage:
 	s.lantern.position.y = 2.4
 	s.player.add_child(s.lantern)
 	if String(Game.st["companion"]) != "" and (Game.away() or Game.has("ending") and Plus.on("trial") and not s.safe and id_ != "trial") or (String(Game.st["companion"]) != "" and id_ in ["swamp"]):
-		s.companion = Companion.create(Game.st["companion"])
-		s.companion.stage = s
-		s.companion.position = s.resolve(s.player.position + Vector3(-1.2, 0, 0.6), 0.4)
-		s.add_child(s.companion)
+		for who: String in [Game.st["companion"], Game.st["companion2"]]:
+			s.add_mate(who)
 	s._spawn_enemies()
 	s._spawn_people()
 	s.mood = Mood.create(s)
@@ -535,6 +535,26 @@ func _spawn_enemies() -> void:
 		enemies.append(n)
 		if bossy:
 			boss = n
+			if mates.size() == 2:      # 三個人打，頭目也耐打一點
+				n.max_hp *= 1.4
+				n.hp = n.max_hp
+	if data.has("mini"):
+		_spawn_mini()
+
+
+## 地點專屬的強敵：[魔物, 稱號, x, z, 打倒後的旗標]，只出現到被打倒為止
+func _spawn_mini() -> void:
+	var a: Array = data["mini"]
+	if Game.has(a[4]):
+		return
+	var n: Enemy = Enemy.create(a[0], false, [a[1], {"hp": 1.1, "size": 1.15}])
+	n.index = 90
+	n.stage = self
+	n.flag = a[4]
+	n.position = resolve(Vector3(a[2], 0, a[3]), n.radius)
+	n.home = n.position
+	add_child(n)
+	enemies.append(n)
 
 
 ## 劇情結束後也會呼叫，讓新出現的人物直接留在場上
@@ -777,6 +797,8 @@ func player_hit(reach: float, arc: float, mult: float, heavy: bool) -> void:
 				if rule_t <= 0.0:
 					rule_t = 6.0
 					Game.message.emit(r["text"])
+		if not e.limbs.is_empty():
+			e.hurt_limb(dmg * (1.4 if heavy else 1.0), player.position)
 		e.take(dmg, player.position, heavy)
 		_imbue(e, inf, dmg)
 		burst(e, player.forward(), heavy)
@@ -799,6 +821,26 @@ func player_hit(reach: float, arc: float, mult: float, heavy: bool) -> void:
 		if heavy:
 			Audio.play("slam", -9.0, 1.35)
 		Audio.play("hit_heavy" if heavy else "hit_flesh", -2.0, randf_range(0.93, 1.07))
+
+
+## 旅途中新加入的夥伴，當場就站到身邊
+func sync_mates() -> void:
+	if Game.away() and not safe:
+		add_mate(Game.st["companion"])
+		add_mate(Game.st["companion2"])
+
+
+func add_mate(who: String) -> void:
+	if who == "" or mates.size() >= 2 or mates.any(func(c: Companion) -> bool: return c.id == who):
+		return
+	var c: Companion = Companion.create(who)
+	c.stage = self
+	c.side = 1.0 if mates.is_empty() else -1.0
+	c.skill_cd += mates.size() * 3.0
+	c.position = resolve(player.position + Vector3(-1.2 * c.side, 0, 0.6), 0.4)
+	add_child(c)
+	mates.append(c)
+	companion = mates[0]
 
 
 func boon(k: String) -> int:
@@ -880,6 +922,8 @@ func _update_shots(dt: float) -> void:
 			for e: Variant in enemies:
 				if s.has("pierce") and is_instance_valid(e) and not e.dead and not e in s["pierce"] and flat.distance_to(e.position) < e.radius + float(s["r"]):
 					s["pierce"].append(e)
+					if not e.limbs.is_empty():
+						e.hurt_limb(float(s["dmg"]) * 1.4, player.position)
 					e.take(float(s["dmg"]) * _extra(e, true), flat, true)
 					burst(e, (s["v"] as Vector3).normalized(), true)
 					hitstop = 0.05
@@ -911,6 +955,9 @@ func enemy_down(e: Enemy) -> void:
 		Plus.bump("elite")
 		Plus.add_fame(3)
 		Game.feat.emit("擊敗　" + e.elite, "boss")
+		if e.flag != "":
+			Game.set_flag(e.flag)
+			mini_down.emit()
 	for d: Array in drops:
 		if randf() < float(d[2]) or e.elite != "":
 			var n: int = (3 if e.elite != "" else 1) * (ceili(int(d[1]) * (e.mult if int(d[1]) > 1 else 1.0)) + (1 if e.mult > 1.0 and randf() < 0.5 and d[0] != "night_crystal" else 0))
@@ -930,6 +977,50 @@ func enemy_down(e: Enemy) -> void:
 		player.hp = float(Game.st["max_hp"])
 		player.max_hp = float(Game.st["max_hp"])
 		boss_down.emit(e.id)
+
+
+## 打斷部位：零件飛落、掉素材、說明效果
+func limb_broken(e: Enemy, c: Dictionary) -> void:
+	hitstop = 0.24
+	shake = maxf(shake, 0.42)
+	punch = 2.0
+	Settings.buzz(90)
+	Audio.play("slam", 0.0, 1.3)
+	Audio.play("stagger", 0.0, 0.6)
+	number(e.position + Vector3(0, 1.6, 0), String(c["name"]) + "　破壞！", Color("#ffb04a"), true)
+	burst(e, (e.position - player.position).normalized(), true)
+	Plus.bump("parts")
+	if trial == null:
+		Game.add_item(c["drop"][0], int(c["drop"][1]))
+		Game.message.emit("%s壞了：%s。獲得 %s ×%d" % [c["name"], c["say"], Game.items[c["drop"][0]]["name"], int(c["drop"][1])])
+	else:
+		Game.message.emit("%s壞了：%s" % [c["name"], c["say"]])
+
+
+## 把部位的外觀複製出來，彈開、落地、沉入地面
+func debris(n: Node3D, from: Vector3) -> void:
+	var c: Node3D = Node3D.new()
+	add_child(c)
+	c.global_transform = n.global_transform
+	for m: Node in n.get_children():
+		if m is MeshInstance3D and (m as MeshInstance3D).mesh:
+			var q: MeshInstance3D = MeshInstance3D.new()
+			q.mesh = (m as MeshInstance3D).mesh
+			q.transform = (m as MeshInstance3D).transform
+			c.add_child(q)
+	var a: Vector3 = c.position
+	var out: Vector3 = Vector3(a.x - from.x, 0, a.z - from.z)
+	out = (out.normalized() if out.length() > 0.1 else -player.forward()) * randf_range(1.8, 2.8)
+	var spin: Vector3 = Vector3(randf_range(-2.4, 2.4), randf_range(-2, 2), randf_range(-2.4, 2.4))
+	var r0: Vector3 = c.rotation
+	var tw: Tween = c.create_tween()
+	tw.tween_method(func(t: float) -> void:
+		c.position = a + out * t + Vector3(0, 2.2 * 4.0 * t * (1.0 - t) * 0.5 - (a.y - 0.25) * t * t, 0)
+		c.rotation = r0 + spin * t, 0.0, 1.0, 0.7)
+	tw.tween_callback(func() -> void: puff(c.position, 1.1, 8))
+	tw.tween_interval(2.4)
+	tw.tween_property(c, "position:y", -2.0, 1.2)
+	tw.tween_callback(c.queue_free)
 
 
 func boss_phase(e: Enemy) -> void:
@@ -998,8 +1089,8 @@ func update(dt: float, move: Vector3, run: bool) -> void:
 			enemies.remove_at(i)
 		else:
 			enemies[i].update(gdt)
-	if companion:
-		companion.update(gdt)
+	for c: Companion in mates:
+		c.update(gdt)
 	if trial:
 		trial.step(dt)
 	_update_shots(gdt)
@@ -1069,7 +1160,7 @@ func _lens(dt: float) -> void:
 	if talk and not show:      # 主角和旁邊的人都要清楚
 		var h: float = cam.get_viewport().get_visible_rect().size.y
 		var c: Vector2 = cam.unproject_position(at)
-		for n: Variant in people.values() + [player, companion]:
+		for n: Variant in people.values() + mates + [player]:
 			if n != null and is_instance_valid(n) and n.position.distance_to(focus) < 4.0:
 				var d: Vector2 = (cam.unproject_position(n.position + Vector3(0, 0.8, 0)) - c).abs() / h
 				inner = inner.max(Vector2(minf(d.x + 0.16, 0.62), minf(d.y + 0.2, 0.5)))

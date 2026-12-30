@@ -1,6 +1,6 @@
 class_name Portrait
 extends Node
-## 對話頭像：用同一套人物模型在旁邊的小場景拍一張大頭照，之後重複使用。
+## 對話立繪：用同一套人物模型在旁邊的小場景拍一張半身立繪，之後重複使用。
 
 static var _done: Dictionary = {}
 static var _busy: Dictionary = {}
@@ -19,7 +19,7 @@ static func of(host: Node, key: String, look: Dictionary, ready_cb: Callable) ->
 
 static func _shoot(host: Node, key: String, look: Dictionary, ready_cb: Callable) -> void:
 	var v: SubViewport = SubViewport.new()
-	v.size = Vector2i(256, 256)
+	v.size = Vector2i(600, 800)
 	v.own_world_3d = true
 	v.transparent_bg = true
 	v.msaa_3d = Viewport.MSAA_4X
@@ -40,14 +40,14 @@ static func _shoot(host: Node, key: String, look: Dictionary, ready_cb: Callable
 	sun.light_energy = 0.75
 	v.add_child(sun)
 	var h: Humanoid = Humanoid.create(look)
-	h.rotation.y = 0.32
+	h.rotation.y = -0.34 if look.get("lead", false) else 0.34      # 主角站左邊、其他人站右邊，都朝向畫面中間
 	v.add_child(h)
 	var s: float = float(look.get("scale", 1.0))
 	var cam: Camera3D = Camera3D.new()
-	cam.fov = 24.0
+	cam.fov = 30.4
 	v.add_child(cam)
-	var at: Vector3 = h.head.global_position + Vector3(0, 0.2 * s, 0)
-	cam.position = at + Vector3(0, 0.06, 2.35 * s)
+	var at: Vector3 = h.head.global_position + Vector3(0, -0.23 * s, 0)
+	cam.position = at + Vector3(0, 0.1, 2.75 * s)
 	cam.look_at(at)
 	cam.current = true
 	for i: int in 8:      # 讓頭髮和布料先垂好

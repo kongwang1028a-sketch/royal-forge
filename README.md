@@ -1,4 +1,4 @@
-# 王都鍛造師 1.2
+# 王都鍛造師 1.3
 
 用 Godot **4.7.2 stable** 製作，請勿升級版本。
 
@@ -31,8 +31,8 @@
 | 武器目標、攻擊力 | `data/weapons.json` |
 | 敵人與王的血量、招式 | `data/enemies.json` |
 | 常客訂單、對話、請託 | `data/customers.json` |
-| 主線台詞 | `story/build_story.py`，改完執行 `python3 story/build_story.py` |
-| 鑲嵌效果、來客、名聲、成就、試煉祝福 | `data/plus.json` |
+| 主線台詞、約會、結局 | `data/story.json`、`data/romance.json`、`data/endings.json` |
+| 頭目部位、鑲嵌效果、來客、名聲、成就、試煉祝福 | `data/plus.json` |
 | 金屬、木頭、石頭的貼圖 | `tools/make_pbr.py` |
 | 地圖大小、敵人與礦點位置 | `data/stages.json` |
 
@@ -48,7 +48,8 @@
 godot --headless --path . --import
 godot --headless --path . -s tests/test_forge.gd                              # 鍛造公式與流程
 godot --headless --path . res://tests/test_game.tscn                          # 經濟、訂單、死亡、存檔、資料
-godot --headless --fixed-fps 60 --path . res://tests/test_plus.tscn          # 1.1 版新功能
+godot --headless --fixed-fps 60 --path . res://tests/test_plus.tscn          # 1.1 與 1.3 版的功能
+python3 tools/check_font.py                                                   # 字型有沒有缺字（改完台詞一定要跑）
 SEED=3 SKILL=0.8 godot --headless --fixed-fps 60 --path . res://tests/full_run.tscn   # 自動玩家通關
 ```
 `SKILL` 是自動玩家的閃避成功率。需要截圖時改用有螢幕的環境，並在最後加上 `-- <資料夾>`。

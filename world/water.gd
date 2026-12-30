@@ -33,6 +33,8 @@ static func create(s: Stage) -> Water:
 				st.add_vertex(tri[v])
 	w.m = ShaderMaterial.new()
 	w.m.shader = load("res://world/water.gdshader")
+	if s.data.has("water"):
+		w.m.set_shader_parameter("tint", Color(s.data["water"]))
 	w.m.render_priority = -10
 	var mi: MeshInstance3D = Kit.add(w, st.commit(), w.m, Vector3(0, 0.022, 0), Vector3.ZERO, false)
 	mi.layers = GROUND_LAYER

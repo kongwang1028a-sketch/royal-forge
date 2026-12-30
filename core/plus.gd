@@ -3,9 +3,10 @@ extends RefCounted
 ## 1.1 版新增功能的規則：鑲嵌、名聲、來客、行情、懸賞、成就、二周目、試煉祝福。
 ## 每一項都有開關（Settings 的 f_ 開頭），全部關掉就等於 1.0 版的玩法。
 
-const VERSION: String = "1.2"
+const VERSION: String = "1.3"
 ## [開關, 名稱, 說明]
 const FEATURES: Array = [
+	["parts", "頭目部位破壞", "頭目的手臂、角、裝甲可以打斷。攻擊那一側就會累積傷害，重擊更快。\n\n打斷後頭目會失去平衡，招式永久變弱，還會多掉素材。頭目血條上方會顯示各部位，亮起的是現在打得到的。"],
 	["counter", "看破與處決", "看破：敵人快打中時才翻滾，周圍會慢下來，接下來 2 秒內的第一擊傷害 1.5 倍。\n\n處決：敵人失去平衡時，第一擊傷害 2.2 倍。"],
 	["skill", "武器技", "按住重擊不放，刀身發亮後放開，就會使出武器技。\n\n長劍：飛出劍氣\n匕首：穿過敵人連斬\n長槍：遠距離突刺\n斧頭：迴旋兩圈\n十字鎬：震倒周圍的敵人"],
 	["infuse", "鑲嵌魔物素材", "在鐵砧把魔物素材鑲進武器，得到中毒、燃燒、吸血等效果。一把武器只能鑲一種。"],
@@ -14,8 +15,8 @@ const FEATURES: Array = [
 	["elite", "菁英魔物", "第 3 天起，野外偶爾會出現名字發光的菁英。比較強，但是掉落三倍，還有賞金。"],
 	["map", "小地圖", "在野外和城裡顯示小地圖：橘點是營火，褐點是礦石，紅點是敵人，金點是菁英。"],
 	["trial", "劍之試煉與結局後內容", "打倒熔爐巨像之後，可以在教堂進入夢中的競技場，一波一波挑戰。倒下不會有任何損失。\n\n結局之後，可以回到各個地區，也能從書桌開始二周目。"],
-	["feats", "成就", "共 27 項。每完成一項得到 30 G。"],
-	["face", "對話頭像", "對話時顯示說話者的臉。"]]
+	["feats", "成就", "共 32 項。每完成一項得到 30 G。"],
+	["face", "對話立繪", "對話時顯示半身立繪，主角在左、對方在右。"]]
 
 ## 1.2 版的畫面效果
 const LOOKS: Array = [
@@ -254,7 +255,7 @@ static func new_cycle() -> void:
 	var o: Dictionary = Game.st
 	o["stats"]["old_kills"] = kills
 	Game.new_game()
-	for k: String in ["weapons", "upgrades", "stats", "feats", "fame", "trial_best", "infused", "history", "uid", "sold", "sold_quality", "equipped", "play_seconds"]:
+	for k: String in ["weapons", "upgrades", "stats", "feats", "fame", "trial_best", "infused", "history", "uid", "sold", "sold_quality", "equipped", "endings", "play_seconds"]:
 		Game.st[k] = o[k]
 	Game.st["gold"] = maxi(200, int(o["gold"]) / 2)
 	Game.st["cycle"] = int(o["cycle"]) + 1
@@ -283,6 +284,7 @@ static func value(stat: String) -> int:
 			return m
 		"ending": return int(Game.has("ending"))
 		"trial": return int(s["trial_best"])
+		"endings": return (s["endings"] as Array).size()
 		"cycle": return int(s["cycle"])
 	return int(s["stats"].get(stat, 0))
 

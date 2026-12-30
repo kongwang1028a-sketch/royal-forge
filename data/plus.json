@@ -36,8 +36,31 @@
  ["kill50","獵人","打倒 50 隻魔物","kills",50],["kill200","魔物剋星","打倒 200 隻魔物","kills",200],["elite1","強敵","打倒第一隻菁英魔物","elite",1],["elite10","百戰","打倒 10 隻菁英魔物","elite",10],
  ["bounty1","懸賞獵人","完成第一張懸賞","bounty",1],["bounty15","王都的依靠","完成 15 張懸賞","bounty",15],
  ["trial5","夢中之劍","劍之試煉撐過第 5 波","trial",5],["trial15","劍聖","劍之試煉撐過第 15 波","trial",15],
- ["friend","推心置腹","任何一位常客的好感度達到 75","friend",75],["ending","公主回來了","打倒魔王，完成故事","ending",1],["cycle","再走一次","開始二周目","cycle",1]
+ ["friend","推心置腹","任何一位常客的好感度達到 75","friend",75],["part1","拆解","第一次打斷頭目的部位","parts",1],["part10","解體專家","打斷 10 個頭目部位","parts",10],
+ ["champion","王都第一","在武器品評會拿到第一名","champion",1],["love","兩個人的火","和一位常客成為戀人","love",1],["endings","四種火色","看過全部四種結局","endings",4],
+ ["ending","公主回來了","打倒魔王，完成故事","ending",1],["cycle","再走一次","開始二周目","cycle",1]
 ],
+"parts":{
+ "golem":[
+  {"id":"l","nodes":["arm1"],"name":"左臂","at":70,"w":62,"hp":0.13,"size":{"0":0.8},"drop":["rich_ore",2],"say":"橫掃打不了那麼遠了"},
+  {"id":"r","nodes":["arm-1"],"name":"右臂","at":-70,"w":62,"hp":0.13,"size":{"0":0.8},"drop":["rich_ore",2],"say":"橫掃打不了那麼遠了"},
+  {"id":"b","nodes":["back"],"name":"背後煙囪","at":180,"w":50,"hp":0.1,"off2":[0],"aura":0,"drop":["rich_ore",3],"say":"熱氣散不出去，牠不再噴火環"}],
+ "treant":[
+  {"id":"l","nodes":["arm1"],"name":"左枝","at":70,"w":62,"hp":0.12,"range":{"0":0.7},"drop":["thorn",2],"say":"藤蔓伸不了那麼長了"},
+  {"id":"r","nodes":["arm-1"],"name":"右枝","at":-70,"w":62,"hp":0.12,"range":{"0":0.7},"drop":["thorn",2],"say":"藤蔓伸不了那麼長了"},
+  {"id":"b","nodes":["back"],"name":"樹冠","at":180,"w":50,"hp":0.11,"off":[2],"drop":["moss",3],"say":"沒有葉子，牠射不出種子了"}],
+ "beast":[
+  {"id":"h","nodes":["horn"],"name":"冰角","at":0,"w":42,"hp":0.13,"dmg":{"0":0.65},"drop":["ice_crystal",3],"say":"衝撞的威力變小了"},
+  {"id":"f","nodes":["ice0","ice1"],"name":"冰爪","at":90,"w":46,"both":true,"hp":0.13,"speed":0.75,"lunge":{"2":0.4},"drop":["frost_horn",1],"say":"牠跑得慢了，也跳不遠"}],
+ "blackknight":[
+  {"id":"l","nodes":["plate_l"],"name":"左肩甲","at":70,"w":62,"hp":0.12,"hurt":1.12,"drop":["black_scale",1],"say":"鎧甲露出了縫隙，傷害提高"},
+  {"id":"r","nodes":["plate_r"],"name":"右肩甲","at":-70,"w":62,"hp":0.12,"nonext":[0],"drop":["black_scale",1],"say":"手舉不起來，牠接不上第二刀"},
+  {"id":"b","nodes":["plate_b"],"name":"背甲","at":180,"w":50,"hp":0.1,"off2":[0],"drop":["black_scale",2],"say":"背後的力量散了，不再放出衝擊環"}],
+ "king":[
+  {"id":"h","nodes":["crown"],"name":"鐵冠","at":0,"w":34,"hp":0.11,"off2":[0],"drop":["night_crystal",2],"say":"天上不再落下鐵鎚"},
+  {"id":"l","nodes":["plate_l"],"name":"左肩甲","at":80,"w":46,"hp":0.1,"hurt":1.1,"drop":["black_scale",1],"say":"鎧甲露出了縫隙，傷害提高"},
+  {"id":"r","nodes":["plate_r"],"name":"右肩甲","at":-80,"w":46,"hp":0.1,"nonext":[0],"drop":["black_scale",1],"say":"手舉不起來，他接不上第二鎚"},
+  {"id":"b","nodes":["plate_b"],"name":"背後的爐心","at":180,"w":50,"hp":0.1,"off2":[1],"off":[3],"drop":["ember_stone",3],"say":"爐火熄了，不再射出火球與火環"}]},
 "boons":{
  "atk":["利刃","攻擊力 +15%"],"heavy":["重鎚","重擊與武器技傷害 +25%"],"hp":["壯膽","生命上限 +25，並回復 25"],"regen":["長息","體力恢復速度 +25%"],
  "leech":["飲血","每次命中回復 2 點生命"],"guard":["鐵皮","受到的傷害 −12%"],"see":["明鏡","看破後的反擊傷害 +30%，時間更長"],"charge":["急蓄","武器技的蓄力時間 −30%"],

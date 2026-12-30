@@ -42,11 +42,14 @@ var taunt_t: float = 0.0
 var power: float = 1.0        # 傷害倍率：夜晚、菁英、周目、試煉
 var grow: float = 1.0         # 體型倍率
 var elite: String = ""
+var flag: String = ""         # 打倒後要記下的劇情旗標
 var crit: bool = false        # 剛失去平衡，下一擊是處決
 var dot: float = 0.0          # 中毒或燃燒：每半秒的傷害
 var dot_t: float = 0.0
 var dot_tick: float = 0.0
 var dot_c: Color
+var limbs: Array[Dictionary] = []      # 可以打斷的部位（plus.json 的 parts）
+var hurt: float = 1.0                  # 部位壞掉後，受到的傷害變多
 
 
 ## title 是 Plus.TITLES 的一項；hard 給試煉逐波加強：[生命倍率, 傷害倍率]
@@ -74,6 +77,11 @@ static func create(id_: String, night: bool, title: Array = [], hard: Array = [1
 	e.hp = e.max_hp
 	e.radius = float(e.data["radius"])
 	e._build()
+	if e.boss and Plus.on("parts") and Plus.data["parts"].has(id_):
+		e.data = e.data.duplicate(true)      # 部位壞掉會改招式，不能改到共用資料
+		for p: Dictionary in Plus.data["parts"][id_]:
+			var most: float = e.max_hp * float(p["hp"])
+			e.limbs.append({"cfg": p, "hp": most, "max": most, "broken": false})
 	return e
 
 
@@ -105,6 +113,8 @@ func _build() -> void:
 			Kit.blob(self, radius * 1.15)
 	if human:
 		model.add_child(human)
+		if boss:
+			MonsterModel.plates(self, kind == "king")
 		if kind != "mage":
 			human.hold("hammer" if kind == "king" else "sword")
 		meshes.append_array(human.parts)
@@ -303,7 +313,7 @@ func _chase(dt: float, d: Vector3, dist: float, sp: float) -> void:
 		var ok: Array = []
 		for i: int in _attacks().size():
 			var a: Dictionary = _attacks()[i]
-			if not a.has("chain") and dist < float(a["range"]) + stage.player.radius and (i != last_kind or _attacks().size() < 3):
+			if not a.has("chain") and not a.has("off") and dist < float(a["range"]) + stage.player.radius and (i != last_kind or _attacks().size() < 3):
 				ok.append(i)
 		if not ok.is_empty() and stage.may_attack(self):
 			last_kind = ok[randi() % ok.size()]
@@ -389,8 +399,7 @@ func _active(dt: float) -> void:
 	if not hit:
 		var size: float = float(atk["size"])
 		var who: Array = [stage.player]
-		if stage.companion:
-			who.append(stage.companion)
+		who.append_array(stage.mates)
 		for f: Fighter in who:
 			var ok: bool = false
 			match String(atk["shape"]):
@@ -424,6 +433,7 @@ func take(dmg: float, _from: Vector3, heavy: bool = false, quiet: bool = false) 
 	if dead:
 		return
 	wake()
+	dmg *= hurt
 	hp -= dmg
 	flash = 1.0
 	stage.number(position + Vector3(0, bar.position.y - 1.6, 0), str(maxi(1, roundi(dmg))), (Color("#fff0c8") if not quiet else Color("#bfe0ff")) if dot_tick < 0.49 or not quiet else dot_c, heavy)
@@ -447,6 +457,59 @@ func take(dmg: float, _from: Vector3, heavy: bool = false, quiet: bool = false) 
 		push.y = 0.0
 	if data.has("flee") and hp < max_hp * float(data["flee"]) and state == "chase":
 		_go("flee")
+
+
+## 從 from 的方向打過來，會打到哪個部位；-1 是沒有
+func limb_at(from: Vector3) -> int:
+	var d: Vector3 = flat_to(from)
+	var a: float = rad_to_deg(angle_difference(yaw, atan2(d.x, d.z)))
+	var best: int = -1
+	var near: float = 1.0
+	for i: int in limbs.size():
+		var c: Dictionary = limbs[i]["cfg"]
+		var off: float = absf(rad_to_deg(angle_difference(deg_to_rad(absf(a) if c.has("both") else a), deg_to_rad(float(c["at"]))))) / float(c["w"])
+		if not limbs[i]["broken"] and off < near:
+			near = off
+			best = i
+	return best
+
+
+func hurt_limb(dmg: float, from: Vector3) -> void:
+	var i: int = limb_at(from)
+	if dead or i < 0:
+		return
+	limbs[i]["hp"] = float(limbs[i]["hp"]) - dmg
+	if float(limbs[i]["hp"]) <= 0.0:
+		_break(i)
+
+
+## 部位壞掉：零件飛落、頭目失去平衡，招式永久變弱
+func _break(i: int) -> void:
+	limbs[i]["broken"] = true
+	var c: Dictionary = limbs[i]["cfg"]
+	for n: String in c["nodes"]:
+		if parts.has(n):
+			stage.debris(parts[n], position)
+			parts[n].visible = false
+	for k: String in ["size", "range", "dmg", "lunge"]:
+		for j: String in c.get(k, {}):
+			var a: Dictionary = data["attacks"][int(j)]
+			if a.has(k):
+				a[k] = float(a[k]) * float(c[k][j])
+	for j: Variant in c.get("off", []):
+		data["attacks"][int(j)]["off"] = true
+	for j: Variant in c.get("off2", []):
+		data["phase2"][int(j)]["off"] = true
+	for j: Variant in c.get("nonext", []):
+		data["attacks"][int(j)].erase("next")
+		data["attacks"][int(j)]["rec"] = 50
+	data["speed"] = float(data["speed"]) * float(c.get("speed", 1.0))
+	if c.has("aura"):
+		data.erase("aura")
+	hurt *= float(c.get("hurt", 1.0))
+	stage.limb_broken(self, c)
+	if hp > 0.0 and state != "stagger":
+		interrupt()
 
 
 func burn(d: float, t: float, c: Color) -> void:

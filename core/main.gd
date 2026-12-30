@@ -14,7 +14,9 @@ var pad: TouchPad
 var slow_t: float = 0.0
 var slow_told: bool = false
 var plus: PlusMenus
+var tales: Tales
 var feat_t: float = 0.0
+var party_changed: bool = false
 
 
 func _ready() -> void:
@@ -27,6 +29,9 @@ func _ready() -> void:
 	plus = PlusMenus.new()
 	plus.m = self
 	add_child(plus)
+	tales = Tales.new()
+	tales.m = self
+	add_child(tales)
 	Game.collapsed.connect(_on_collapse, CONNECT_DEFERRED)
 	Game.bankrupt.connect(_on_bankrupt, CONNECT_DEFERRED)
 	Game.order_completed.connect(func(_a: String, _b: Dictionary, _c: Dictionary) -> void: Audio.play("coin"))
@@ -153,6 +158,9 @@ func go(id: String, spawn: String, quick: bool = false) -> void:
 	stage.interact.connect(interact)
 	stage.player_dead.connect(_on_dead)
 	stage.boss_down.connect(_on_boss_down)
+	stage.mini_down.connect(func() -> void:
+		await get_tree().create_timer(1.6).timeout
+		check_story())
 	add_child(stage)
 	var track: String = stage.data["music"]
 	if track in ["boss", "king"] and stage.boss == null:
@@ -190,18 +198,22 @@ func play_event(e: Dictionary) -> void:
 	var temp: Array[String] = []
 	var k: int = 0
 	for who: String in e.get("show", []):
-		if not stage.people.has(who) and not (stage.companion and stage.companion.id == who):
+		if not stage.people.has(who) and not stage.mates.any(func(c: Companion) -> bool: return c.id == who):
 			var side: float = [1.7, -1.7, 0.0][k % 3]
 			var h: Humanoid = stage.add_person(who, p.position + Vector3(side, 0, -1.2 if k < 2 else -2.0), false)
 			h.rotation.y = atan2(p.position.x - h.position.x, p.position.z - h.position.z)
 			temp.append(who)
 			k += 1
-	if stage.companion:
-		stage.companion.h.mode = "idle"
+	for c: Companion in stage.mates:
+		c.h.mode = "idle"
 	stage.focus = p.position + Vector3(0, 0, -0.8)
 	if id.ends_with("_pre") and stage.boss and is_instance_valid(stage.boss):
 		stage.focus = stage.boss.position + Vector3(0, 0, 3.0)
 	await _lines(e["lines"])
+	if e.has("contest"):
+		await tales.contest()
+	if e.has("ending_pick"):
+		await tales.pick_ending()
 	if e.has("pick_companion"):
 		var best: Array[String] = Game.best_companions()
 		var who: String = best[0]
@@ -220,6 +232,8 @@ func play_event(e: Dictionary) -> void:
 			stage.add_person(c2, p.position + Vector3(-1.7, 0, -1.2), false)
 			temp.append(c2)
 		await _lines(e["comp_lines"][c2])
+	if e.has("epilogue"):
+		await tales.epilogue()
 	if e.has("epilogue"):
 		var rep: float = Game.reputation()
 		await _lines(["|這間店至今賣出了 %d 把武器，平均品質 %.0f。%s" % [Game.st["sold"], rep, "王都的人提到好刀，就會說「去西街」。" if rep >= 80.0 else ("街坊都說，老鐵匠的孫女出師了。" if rep >= 60.0 else "雖然偶爾還是有客人回來抱怨，但他們總是會再來。")]])
@@ -247,6 +261,8 @@ func play_event(e: Dictionary) -> void:
 func stage_refresh() -> void:
 	if stage:
 		stage.player.refresh_weapon()
+		if not busy:
+			stage.sync_mates()
 		if not busy:
 			stage.sync_people()
 
@@ -303,8 +319,8 @@ func _process(dt: float) -> void:
 		if not menu.is_open:
 			stage.settle(dt)
 		stage.player.h.animate(dt)
-		if stage.companion:
-			stage.companion.h.animate(dt)
+		for c: Companion in stage.mates:
+			c.h.animate(dt)
 	stage.present(dt)
 	hud.refresh(stage)
 	if not stage.safe and stage.player.lock == null and stage.boss and is_instance_valid(stage.boss) and stage.boss.state != "idle" and Input.is_action_just_pressed("lock"):
@@ -442,6 +458,9 @@ func mine(it: Dictionary) -> void:
 
 func talk_to(id: String, pos: Vector3) -> void:
 	if not Game.customers.has(id):
+		if id == "mother" and Game.has("ev_fever") and not Game.has("med_done"):
+			tales.medicine(pos)
+			return
 		if id == "sia" and (Game.st["orders"] as Dictionary).has("sia"):
 			deliver_menu("sia")
 			return
@@ -493,12 +512,15 @@ func npc_menu(id: String, pos: Vector3) -> void:
 		for t: String in c["chats"]:
 			if Game.affinity(id) >= int(t):
 				pool += c["chats"][t]
+		if Game.st["love"] == id:
+			pool = Story.love[id]["love_chats"]
 		if not (Game.st["chatted"] as Dictionary).has(id):
 			Game.st["chatted"][id] = true
 			Game.add_affinity(id, int(Game.bal["affinity"]["chat"]))
 		await talk_lines(["%s|%s" % [c["name"], pool[randi() % pool.size()]]], pos)
 		check_story()})
-	menu.open(c["name"], "%s　好感度 %d" % [c["title"], Game.affinity(id)], rows, "離開", check_story)
+	rows += tales.date_rows(id, pos)
+	menu.open(c["name"], "%s・%d 歲　好感度 %d%s" % [c["title"], int(Story.love[id]["age"]), Game.affinity(id), "　♥" if Game.st["love"] == id else ""], rows, "離開", check_story)
 
 
 func req_desc(o: Dictionary) -> String:
@@ -616,6 +638,8 @@ func end_forge(recipe: String, g: Dictionary, s: ForgeSession, extra: int) -> vo
 		r["purity"] = s.purity
 		var w: Dictionary = Game.add_weapon(recipe, r, g["name"])
 		Game.message.emit("完成了%s" % Game.weapon_name(w))
+		if Game.has("ev_notebook") and (Game.GRADE_VALUE[w["grade"]] >= 4 or int(Game.st["day"]) >= 13):      # 打不出 A 級也不會卡住
+			Game.set_flag("note_done")
 	elif g["name"] == "核心鋼錠" and not Game.has("hero_sword"):
 		Game.add_ingot(0.72, 0.98, "核心鋼錠")
 		Game.message.emit("諾亞又切下了一塊核心。再試一次吧。")
@@ -710,6 +734,7 @@ func desk_menu() -> void:
 		{"text": "訂單簿", "cb": orders_menu},
 		{"text": "作品紀錄", "cb": history_menu}]
 		+ ([{"text": "成就", "cb": func() -> void: plus.feats_menu(desk_menu)}] if Plus.on("feats") else [])
+		+ ([{"text": "結局紀錄", "right": "%d／%d" % [(Game.st["endings"] as Array).size(), Story.endings.size()], "cb": tales.endings_menu}] if not (Game.st["endings"] as Array).is_empty() else [])
 		+ ([plus.cycle_row()] if Game.has("ending") and Plus.on("trial") else []), "離開")
 
 
@@ -837,6 +862,11 @@ func gate_menu() -> void:
 			menu.close()
 			Game.autosave()
 			go("swamp", "gate")})
+	if Game.has("lake_open") and not Game.away():
+		rows.insert(1, {"text": "鏡湖", "right": "30 分鐘", "desc": "西邊的湖。魔物比近郊強，磁鐵礦也比較多。" + ("" if Game.has("lake_clear") else "\n\n有一隻不該在這裡的魔物。"), "cb": func() -> void:
+			menu.close()
+			Game.spend("travel")
+			go("lake", "gate")})
 	rows += plus.travel_rows()
 	menu.open("城門", "現在 %s" % Game.clock_text(), rows, "離開")
 
@@ -869,10 +899,13 @@ func camp_menu() -> void:
 			menu.on_close = Callable()
 			menu.close()
 			sleep()},
-		{"text": "聊聊天", "desc": "和%s說說話。" % Story.comp_name(), "cb": func() -> void:
+		{"text": "聊聊天", "desc": "和%s說說話。" % Story.mate_names(), "cb": func() -> void:
 			menu.on_close = Callable()
 			menu.close()
-			var c: Dictionary = Story.data["camp"].get(Game.st["companion"], {})
+			var who: String = Game.st["companion"]
+			if String(Game.st["companion2"]) != "" and randf() < 0.5:
+				who = Game.st["companion2"]
+			var c: Dictionary = Story.data["camp"].get(who, {})
 			var l: Array = c.get("*", c.get(Game.st["stage"], ["{同伴}|爐子熄掉以前，這裡也有人圍著火聊天吧。"]))
 			await talk_lines([l[randi() % l.size()]] if c.has("*") else l)},
 		{"text": "鍛造與維修", "desc": "攜帶式鍛造爐，和店裡一樣能打造武器。", "cb": anvil_menu},
@@ -887,10 +920,11 @@ func camp_menu() -> void:
 			camp_menu()},
 		{"text": "下廚", "off": Game.count("raw_meat") < 1 or Game.count("vegetable") < 1, "cb": cook_menu, "desc": "生肉 1、蔬菜 1。"},
 		{"text": "行商", "cb": merchant_menu, "desc": "旅行商人也在營地休息。"},
-		{"text": "更換同行夥伴", "off": (Game.st["party"] as Array).size() < 2, "cb": party_menu, "desc": "一次只有一位夥伴一起戰鬥。"},
+		{"text": "更換同行夥伴", "off": (Game.st["party"] as Array).size() < 2, "cb": party_menu, "desc": "最多兩位夥伴一起戰鬥。"},
 		{"text": "存檔", "cb": func() -> void:
 			Game.message.emit("已存檔" if _camp_save() else "存檔失敗")
 			camp_menu()}]
+	rows.insert(2, tales.camp_row())
 	if Game.has("ending"):
 		rows.push_front({"text": "回王都", "right": "2 小時", "cb": func() -> void:
 			menu.on_close = Callable()
@@ -904,12 +938,26 @@ func camp_menu() -> void:
 func party_menu() -> void:
 	var rows: Array = []
 	for id: String in Game.st["party"]:
-		rows.append({"text": Story.PEOPLE[id]["name"], "right": "同行中" if id == Game.st["companion"] else "", "desc": {"baro": "挑釁：吸引敵人注意並重擊", "mila": "祈禱：治療你並讓敵人變慢"}.get(id, Game.customers.get(id, {}).get("skill", "")), "cb": func() -> void:
-			Game.st["companion"] = id
-			menu.on_close = Callable()
-			menu.close()
-			go(Game.st["stage"], "camp", true)})
-	menu.open("同行夥伴", "其他人會留在營地。", rows, "返回", camp_menu)
+		rows.append({"text": Story.PEOPLE[id]["name"], "right": "同行中" if id in [Game.st["companion"], Game.st["companion2"]] else "", "desc": {"baro": "挑釁：吸引敵人注意並重擊", "mila": "祈禱：治療你並讓敵人變慢"}.get(id, Game.customers.get(id, {}).get("skill", "")), "cb": func() -> void:
+			if id == Game.st["companion2"]:
+				Game.st["companion2"] = ""
+			elif id == Game.st["companion"]:
+				if String(Game.st["companion2"]) != "":      # 至少留一位
+					Game.st["companion"] = Game.st["companion2"]
+					Game.st["companion2"] = ""
+			elif String(Game.st["companion2"]) == "":
+				Game.st["companion2"] = id
+			else:      # 已經兩位，換掉比較早加入的
+				Game.st["companion"] = Game.st["companion2"]
+				Game.st["companion2"] = id
+			party_changed = true
+			party_menu()})
+	menu.open("同行夥伴", "選兩位一起戰鬥，其他人會留在營地。", rows, "決定", func() -> void:
+		if party_changed:
+			party_changed = false
+			go(Game.st["stage"], "camp", true)
+		else:
+			camp_menu())
 
 
 # ---- 死亡、昏倒、破產、打倒王 ----
@@ -1018,10 +1066,10 @@ func people_menu() -> void:
 	var rows: Array = []
 	for id: String in Game.customers:
 		var c: Dictionary = Game.customers[id]
-		var d: String = c["title"]
+		var d: String = "%s・%d 歲%s" % [c["title"], int(Story.love[id]["age"]), "\n戀人" if Game.st["love"] == id else ""]
 		if Game.has("quest_" + id):
 			d += "\n\n請託：" + ("完成了" if Game.has("quest_done_" + id) else "%s %d／%d" % [Game.items[c["quest"]["item"]]["name"], Game.count(c["quest"]["item"]), int(c["quest"]["count"])])
-		rows.append({"text": c["name"], "right": "好感度 %d" % Game.affinity(id), "desc": d + "\n\n25：提供情報\n50：個人請託，訂單加價兩成\n75：特別的禮物"})
+		rows.append({"text": c["name"], "right": "好感度 %d" % Game.affinity(id), "desc": d + "\n\n25：提供情報\n35：可以一起出門\n50：個人請託，訂單加價兩成\n75：特別的禮物"})
 	menu.open("人物", "", rows, "返回", pause_menu)
 
 

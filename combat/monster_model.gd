@@ -10,7 +10,7 @@ static func _put(e: Enemy, parent: Node3D, part: String, make: Callable) -> Mesh
 	var key: String = "%s_%s_%s" % [e.id, part, e.mult > 1.0]
 	if not _cache.has(key):
 		var s: Sculpt = Sculpt.new()
-		s.kind = {"slime": Sculpt.WET, "wolf": Sculpt.HAIR, "rock": Sculpt.LEATHER, "golem": Sculpt.LEATHER, "treant": Sculpt.LEATHER}[String(e.data["model"])]
+		s.kind = {"slime": Sculpt.WET, "wolf": Sculpt.HAIR, "rock": Sculpt.LEATHER, "golem": Sculpt.LEATHER, "treant": Sculpt.LEATHER}.get(String(e.data["model"]), Sculpt.METAL)
 		make.call(s)
 		_cache[key] = s.mesh()
 	var i: MeshInstance3D = MeshInstance3D.new()
@@ -119,14 +119,18 @@ static func _wolf(e: Enemy, c: Color, eye: Color) -> void:
 					s.lock(Vector3(0.09 * x, 0.15, 0.14), Vector3(0.42 * x, 0.24, 0.12), Vector3(0.36 * x, 0.3, 0.55), 0.075, 0.075, Color("#5f86a8"), Color("#f0faff"), 10, 0.05)
 					for i: int in 4:
 						s.loft([Vector3((0.15 + i * 0.045) * x, 0.175 + i * 0.012, 0.14), Vector3((0.165 + i * 0.045) * x, 0.178 + i * 0.012, 0.142)], [0.078 - i * 0.006, 0.078 - i * 0.006], Color("#88aecb"), 10)
-				"beast":
-					for i: int in 4:
-						var b: Vector3 = Vector3(0.08 * x, 0.16, 0.1 - i * 0.05)
-						s.crystal(b, Vector3(x * (0.5 + 0.3 * i), 1.2 - 0.15 * i, 0.25 - 0.35 * i), 0.46 - 0.05 * i, 0.048, Color("#66b2e6"), Color("#f6fdff"))
 		if id == "wolf" or id == "thornwolf":
 			s.lock(Vector3(0, 0.18, 0.18), Vector3(0, 0.24, 0.22), Vector3(0, 0.22, 0.02), 0.05, 0.03, dark, null, 7, 0.2)
-		if id == "beast":
-			s.crystal(Vector3(0, 0.17, 0.2), Vector3(0, 1.0, 0.5), 0.26, 0.05, Color("#66b2e6"), Color("#f6fdff")))
+		s.ball(Vector3(0, 0.05, 0.05), Vector3(0.05, 0.05, 0.05), c))
+	if id == "beast":
+		var horn: Node3D = _node(hd, Vector3.ZERO)
+		e.parts["horn"] = horn
+		_put(e, horn, "horn", func(s: Sculpt) -> void:
+			s.crystal(Vector3(0, 0.17, 0.2), Vector3(0, 1.0, 0.5), 0.26, 0.05, Color("#66b2e6"), Color("#f6fdff"))
+			for x: float in [-1.0, 1.0]:
+				for i: int in 4:
+					var b: Vector3 = Vector3(0.08 * x, 0.16, 0.1 - i * 0.05)
+					s.crystal(b, Vector3(x * (0.5 + 0.3 * i), 1.2 - 0.15 * i, 0.25 - 0.35 * i), 0.46 - 0.05 * i, 0.048, Color("#66b2e6"), Color("#f6fdff")))
 	var jaw: Node3D = _node(hd, Vector3(0, -0.05, 0.16))
 	e.parts["jaw"] = jaw
 	_put(e, jaw, "jaw", func(s: Sculpt) -> void:
@@ -154,6 +158,15 @@ static func _wolf(e: Enemy, c: Color, eye: Color) -> void:
 		e.parts["shin%d" % i] = shin
 		_put(e, leg, "leg%s" % front, func(s: Sculpt) -> void:
 			s.loft([Vector3(0, 0.06, 0), Vector3(0, -0.12, 0.01 if front else 0.03), Vector3(0, -0.34, 0.0 if front else -0.06)], [0.105 * heavy, 0.09 * heavy, 0.058], c, 11))
+		if id == "beast" and front:      # 前腳上的冰爪，可以打斷
+			var ice: Node3D = _node(shin, Vector3.ZERO)
+			e.parts["ice%d" % i] = ice
+			_put(e, ice, "ice", func(s: Sculpt) -> void:
+				for k: int in 5:
+					var a: float = TAU * k / 5.0
+					s.crystal(Vector3(cos(a) * 0.06, -0.24, sin(a) * 0.06), Vector3(cos(a) * 0.7, 0.9, sin(a) * 0.7 + 0.2), 0.2, 0.034, Color("#66b2e6"), Color("#f6fdff"))
+				for k: float in [-1.0, 0.0, 1.0]:
+					s.crystal(Vector3(0.04 * k, -0.33, 0.13), Vector3(0.25 * k, -0.1, 1.0), 0.15, 0.024, Color("#7cc0ea"), Color("#ffffff")))
 		_put(e, shin, "shin%s" % front, func(s: Sculpt) -> void:
 			s.loft([Vector3(0, 0.02, 0), Vector3(0, -0.15, 0.03 if not front else 0.0), Vector3(0, -0.32, 0.05 if not front else 0.01)], [0.06, 0.05, 0.052], [c, dark, dark], 10)
 			s.ball(Vector3(0, -0.34, 0.07), Vector3(0.072, 0.045, 0.1), dark)
@@ -209,9 +222,6 @@ static func _golem(e: Enemy, c: Color, eye: Color) -> void:
 		s.rock(Vector3(0, 1.25, 0), Vector3(0.95, 0.35, 0.65), c.darkened(0.2), 5, Vector3.ZERO, 8)
 		for x: float in [-1.0, 1.0]:
 			s.rock(Vector3(1.35 * x, 3.2, -0.05), Vector3(0.72, 0.58, 0.72), c.lightened(0.07), 8 + int(x), Vector3(0, 0, -12 * x), 8)
-			s.loft([Vector3(0.75 * x, 3.3, -0.75), Vector3(0.95 * x, 4.3, -0.95)], [0.24, 0.19], iron, 10)      # 背上的煙囪
-			s.loft([Vector3(0.94 * x, 4.22, -0.94), Vector3(0.96 * x, 4.36, -0.96)], [0.26, 0.26], iron.lightened(0.14), 10)
-			s.glow().ball(Vector3(0.96 * x, 4.37, -0.96), Vector3(0.17, 0.03, 0.17), hot)
 		# 爐口鐵框
 		var ring: Array = []
 		var rr: Array = []
@@ -228,6 +238,13 @@ static func _golem(e: Enemy, c: Color, eye: Color) -> void:
 		var g: Sculpt = s.glow()
 		for v: Array in [[Vector3(-0.8, 3.1, 0.86), Vector3(-1.05, 2.8, 0.82), Vector3(-0.95, 2.5, 0.8)], [Vector3(0.85, 3.2, 0.84), Vector3(1.0, 2.9, 0.84), Vector3(1.15, 2.7, 0.74)], [Vector3(-0.4, 1.75, 0.76), Vector3(-0.2, 1.55, 0.76), Vector3(-0.3, 1.3, 0.66)], [Vector3(0.35, 1.7, 0.76), Vector3(0.55, 1.5, 0.7), Vector3(0.5, 1.25, 0.6)]]:
 			g.loft(v, [0.02, 0.042, 0.012], hot, 6))
+	var back: Node3D = _node(e.model, Vector3.ZERO)      # 背上的煙囪，可以打斷
+	e.parts["back"] = back
+	_put(e, back, "back", func(s: Sculpt) -> void:
+		for x: float in [-1.0, 1.0]:
+			s.loft([Vector3(0.75 * x, 3.3, -0.75), Vector3(0.95 * x, 4.3, -0.95)], [0.24, 0.19], iron, 10)
+			s.loft([Vector3(0.94 * x, 4.22, -0.94), Vector3(0.96 * x, 4.36, -0.96)], [0.26, 0.26], iron.lightened(0.14), 10)
+			s.glow().ball(Vector3(0.96 * x, 4.37, -0.96), Vector3(0.17, 0.03, 0.17), hot))
 	# 爐心另用會變亮的材質
 	e.core_mat = StandardMaterial3D.new()
 	e.core_mat.albedo_color = Color("#4a1a0c")
@@ -300,7 +317,9 @@ static func _treant(e: Enemy, c: Color, eye: Color) -> void:
 			s.spike(Vector3(x, 1.84 - absf(x) * 0.22, 1.03), Vector3(x * 0.9, 1.62, 1.08), 0.05, c.lightened(0.25))
 			s.spike(Vector3(x, 1.4 + absf(x) * 0.22, 1.03), Vector3(x * 0.9, 1.58, 1.08), 0.045, c.lightened(0.25))
 		s.lock(Vector3(0, 2.3, 0.95), Vector3(0, 2.1, 1.4), Vector3(0.03, 1.95, 1.42), 0.12, 0.12, c.lightened(0.05), c.darkened(0.1), 8, 0.4))
-	_put(e, e.model, "crown", func(s: Sculpt) -> void:
+	var crown: Node3D = _node(e.model, Vector3.ZERO)
+	e.parts["back"] = crown
+	_put(e, crown, "crown", func(s: Sculpt) -> void:
 		for i: int in 8:      # 枝幹與葉叢
 			var a: float = TAU * i / 8.0 + 0.3
 			var d: Vector3 = Vector3(cos(a), 0, sin(a))
@@ -326,3 +345,41 @@ static func _treant(e: Enemy, c: Color, eye: Color) -> void:
 				var o: Vector3 = Vector3(1.17 * x, -1.12, 0.45)
 				s.lock(o, o + Vector3((i - 1.5) * 0.2, -0.3, 0.25), o + Vector3((i - 1.5) * 0.26, -0.72, 0.12), 0.075, 0.07, c.darkened(0.12), c.lightened(0.2), 7, 0.1)
 			s.loft([Vector3(0.55 * x, 0.12, 0.2), Vector3(0.75 * x, -0.2, 0.32), Vector3(1.0 * x, -0.35, 0.0), Vector3(1.12 * x, -0.75, 0.45)], [0.05, 0.05, 0.05, 0.03], vine, 7))
+
+
+# ---- 人形頭目身上可以打斷的裝甲 ----
+static func plates(e: Enemy, king: bool) -> void:
+	var h: Humanoid = e.human
+	var c: Color = Color("#4a4256") if king else Color("#403a4c")
+	var trim: Color = Color("#d0a050")
+	for side: Array in [["plate_l", h.arm_l], ["plate_r", h.arm_r]]:
+		var arm: Node3D = side[1]
+		var x: float = signf(arm.position.x)
+		var n: Node3D = _node(arm, Vector3.ZERO)
+		e.parts["plate_l" if x > 0.0 else "plate_r"] = n      # 面向 +Z 時，+X 是自己的左手
+		_put(e, n, "plate%d" % int(x), func(s: Sculpt) -> void:
+			s.kind = Sculpt.METAL
+			s.ball(Vector3(0.05 * x, 0.03, 0), Vector3(0.15, 0.11, 0.15), c, Vector3(0, 0, -18 * x))
+			s.ball(Vector3(0.08 * x, -0.04, 0), Vector3(0.13, 0.08, 0.14), c.lightened(0.1), Vector3(0, 0, -24 * x))
+			s.loft([Vector3(0.02 * x, 0.075, 0.12), Vector3(0.14 * x, 0.06, 0.0), Vector3(0.02 * x, 0.075, -0.12)], [0.014, 0.018, 0.014], trim, 7)
+			for i: int in 3:
+				s.spike(Vector3(0.09 * x, 0.09, 0.07 - i * 0.07), Vector3(0.21 * x, 0.25 + 0.03 * (i % 2), 0.09 - i * 0.09), 0.03, c.darkened(0.2), trim, 7))
+	var b: Node3D = _node(h.torso, Vector3.ZERO)
+	e.parts["plate_b"] = b
+	_put(e, b, "plateb", func(s: Sculpt) -> void:
+		s.kind = Sculpt.METAL
+		s.ball(Vector3(0, 0.26, -0.2), Vector3(0.17, 0.2, 0.08), c)
+		s.loft([Vector3(0, 0.44, -0.25), Vector3(0, 0.27, -0.295), Vector3(0, 0.08, -0.25)], [0.018, 0.026, 0.016], trim, 7)
+		for x: float in [-1.0, 1.0]:
+			s.spike(Vector3(0.09 * x, 0.36, -0.26), Vector3(0.24 * x, 0.6, -0.42), 0.036, c.darkened(0.2), trim, 7)
+		if king:
+			s.glow().ball(Vector3(0, 0.27, -0.28), Vector3(0.075, 0.09, 0.03), Color("#ff7a2c")))
+	if king:
+		var k: Node3D = _node(h.head, Vector3.ZERO)
+		e.parts["crown"] = k
+		_put(e, k, "ironcrown", func(s: Sculpt) -> void:
+			s.kind = Sculpt.METAL
+			for i: int in 9:
+				var a: float = TAU * i / 9.0 + PI / 2.0
+				var d: Vector3 = Vector3(cos(a), 0, sin(a))
+				s.spike(d * 0.205 + Vector3(0, 0.36, 0), d * 0.27 + Vector3(0, 0.62 if i == 0 else 0.5 + 0.05 * (i % 2), 0), 0.036, trim.darkened(0.25), trim.lightened(0.2), 7))

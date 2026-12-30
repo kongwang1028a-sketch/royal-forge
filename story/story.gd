@@ -2,6 +2,8 @@ extends Node
 ## 劇情規則：哪個事件現在該發生、目標文字、NPC 出現在哪裡。台詞在 data/story.json。
 
 var data: Dictionary = Game.load_json("story")
+var love: Dictionary = Game.load_json("romance")
+var endings: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/endings.json"))
 const PEOPLE: Dictionary = {
 	"lien": {"name": "莉恩", "color": "#ffcf9a", "hair": "#c4472a", "style": "tail", "eye": "#3f9a6a", "top": "#f3e7cf", "bottom": "#5a4238", "skirt": "#7c4536", "outfit": "smith", "apron": "#8f5530", "trim": "#e0562f", "glove": "#6a4228", "boot": "#5a3826", "hat": "goggles", "ribbon": "#f2b23e"},
 	"mother": {"name": "瑪琳", "color": "#f0c0b0", "hair": "#8a5238", "style": "bun", "eye": "#6a8a4a", "top": "#a8657a", "bottom": "#7a4a5e", "outfit": "dress", "trim": "#e2c08a", "shawl": "#d9a3a8"},
@@ -11,6 +13,7 @@ const PEOPLE: Dictionary = {
 	"sia": {"name": "希雅", "color": "#e8b4e0", "hair": "#f0dc98", "style": "long", "eye": "#7a5ad0", "top": "#8a5ca8", "bottom": "#6a4488", "outfit": "noble", "trim": "#f0cd6e", "hat": "tiara", "boot": "#f0e0f0"},
 	"baro": {"name": "巴洛", "color": "#d9a878", "hair": "#6e5a4c", "style": "bald", "beard": true, "scar": true, "eye": "#6a5038", "male": true, "skin": "#d9a27a", "wide": 1.35, "top": "#7a3f34", "bottom": "#4a3a34", "outfit": "fighter", "trim": "#8d6f50", "boot": "#4a3020", "scale": 1.18},
 	"mila": {"name": "米菈", "color": "#cfe4ff", "hair": "#b8d4ee", "style": "long", "hair_len": 0.42, "eye": "#5a8ad8", "top": "#f7f4ee", "bottom": "#d8d4e4", "outfit": "robe", "trim": "#dcb95e", "sash": "#5f86c4", "hat": "veil"},
+	"glen": {"name": "葛倫", "color": "#c8b0d8", "hair": "#2c2630", "style": "short", "eye": "#8a5ab0", "male": true, "top": "#3a3048", "bottom": "#26222e", "outfit": "noble", "trim": "#c8a050", "boot": "#1e1a22"},
 	"messenger": {"name": "信使", "color": "#e0c060", "hair": "#5a3c2a", "style": "short", "eye": "#6a4a2a", "male": true, "top": "#b03c3a", "bottom": "#e8dcc4", "outfit": "messenger", "trim": "#e8c25a", "hat": "feather"},
 	"guard": {"name": "衛兵", "color": "#b0b8c8", "hair": "#5a4636", "style": "short", "eye": "#4a6a8a", "male": true, "top": "#6a7288", "bottom": "#3f4658", "outfit": "guard", "armor": true, "metal": "#9aa4b4", "trim": "#b08a4a", "cape": "#8a3a34", "cape_len": 0.45, "hat": "kettle", "boot": "#4a4038"},
 	"baker": {"name": "麵包店老闆", "color": "#f0d0a0", "hair": "#a8683c", "style": "bun", "eye": "#7a5a2a", "top": "#f0b878", "bottom": "#a8704a", "outfit": "baker", "trim": "#c8563a", "hat": "chef"},
@@ -22,6 +25,11 @@ const EXTRA_COLOR: Dictionary = {"魔王": "#d070e0", "黑鐵將軍": "#b0a0c0",
 func comp_name() -> String:
 	var c: String = Game.st["companion"]
 	return PEOPLE[c]["name"] if c != "" else "凱爾"
+
+
+func mate_names() -> String:
+	var a: Array = [Game.st["companion"], Game.st["companion2"]].filter(func(x: String) -> bool: return x != "")
+	return "和".join(a.map(func(x: String) -> String: return PEOPLE[x]["name"]))
 
 
 func speaker_color(n: String) -> Color:
@@ -39,6 +47,8 @@ func pending(stage: String) -> Dictionary:
 		if int(Game.st["day"]) < int(e.get("day", 0)):
 			continue
 		if e.has("day_after") and (not Game.has(e["day_after"]) or int(Game.st["day"]) <= int(Game.st["flags"][e["day_after"]])):
+			continue
+		if e.has("weapon") and contest_list().is_empty():
 			continue
 		var ok: bool = true
 		for f: String in e.get("need", []):
@@ -73,9 +83,40 @@ func apply(cmds: Array) -> Array:
 			"core":
 				for i: int in 2:
 					Game.add_ingot(0.72, 0.98, "核心鋼錠")
-			"party": Game.st["party"].append(c[1])
+			"party":
+				Game.st["party"].append(c[1])
+				if String(Game.st["companion2"]) == "" and Game.st["companion"] != c[1]:
+					Game.st["companion2"] = c[1]
 			"goto": go = c
+			"like": Game.add_affinity(c[1], int(c[2]))
+			"old_steel":
+				for i: int in 2:
+					Game.add_ingot(0.72, 0.96, "祖父的鋼錠")
 	return go
+
+
+## 能送去品評會的作品，品質高的在前面，最多五把
+func contest_list() -> Array:
+	var a: Array = (Game.st["weapons"] as Array).filter(func(w: Dictionary) -> bool: return not w.has("hero"))
+	a.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return float(x["quality"]) > float(y["quality"]))
+	return a.slice(0, 5)
+
+
+## 結局條件。只有「兩個名字」需要準備
+func ending_open(id: String) -> bool:
+	if id != "seal":
+		return true
+	var top: int = 0
+	for c: String in Game.customers:
+		top = maxi(top, Game.affinity(c))
+	return float(Game.st["flags"].get("sia_quality", 0.0)) >= 65.0 and Game.reputation() >= 70.0 and top >= 50
+
+
+func ending(id: String) -> Dictionary:
+	for e: Dictionary in endings:
+		if e["id"] == id:
+			return e
+	return endings[0]
 
 
 func sia_lines() -> Array:
@@ -98,7 +139,11 @@ func objective() -> String:
 	if Game.has("chapter1"): return "睡一覺，等待王宮的消息"
 	if Game.has("beat_golem"): return "回武器店"
 	if Game.has("golem_open"): return "前往野外北側的礦坑，打倒熔爐巨像（武器韌性 45 以上）"
-	if (Game.st["orders"] as Dictionary).has("sia"): return "打一把 HRC 57 以上的匕首交給希雅；第 6 天會有新消息"
+	if Game.has("ev_fever") and not Game.has("med_done"): return "拿到夜晶或買藥，交給店裡的瑪琳"
+	if Game.has("ev_notebook") and not Game.has("note_done"): return "打出一把 A 級以上的武器"
+	if Game.has("ev_notebook2") and not Game.has("ev_contest"): return "帶著最好的作品，參加王都廣場的品評會" if int(Game.st["day"]) >= 10 else "第 10 天，王都廣場有武器品評會"
+	if Game.has("ev_contest"): return "經營武器店；第 12 天會有新消息"
+	if (Game.st["orders"] as Dictionary).has("sia"): return "打一把 HRC 57 以上的匕首交給希雅"
 	if (Game.st["orders"] as Dictionary).has("kai") and not Game.has("order_kai"): return "打一把韌性 50 以上的長劍，交給城門附近的凱爾"
 	if not Game.has("sold_any"): return "把武器放上陳列架，到櫃檯開店"
 	return "經營武器店：採礦、鍛造、接訂單"

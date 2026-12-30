@@ -5,6 +5,7 @@ uniform sampler2D mirror : source_color, repeat_disable, filter_linear;
 uniform float real = 0.0;
 uniform vec3 deep : source_color = vec3(0.09, 0.13, 0.1);
 uniform vec3 sky : source_color = vec3(0.5, 0.56, 0.47);
+uniform vec3 tint : source_color = vec3(1.0);      // 湖水的顏色，水窪維持原色
 uniform vec3 hero;
 uniform float wake = 0.0;
 varying vec3 wp;
@@ -36,6 +37,7 @@ void fragment() {
 	// 對比拉高，倒影在霧裡才看得清楚
 	refl = pow(refl, vec3(1.25)) * (1.1 + 0.22 * g.y + 0.14 * g.x);
 	refl += sky * 0.35 * smoothstep(0.42, 0.5, g.x * 0.6 + g.y * 0.8);      // 波光
+	refl *= tint;
 	ALBEDO = deep * mix(1.7, 1.0, shore);
 	EMISSION = refl * f * shore + vec3(0.5, 0.55, 0.45) * smoothstep(0.35, 0.0, abs(COLOR.r - 0.05) * 14.0) * 0.12;
 	ROUGHNESS = 0.3;

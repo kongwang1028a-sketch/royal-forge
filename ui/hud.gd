@@ -17,6 +17,7 @@ var log_box: VBoxContainer
 var boss_box: VBoxContainer
 var boss_name: Label
 var boss_bar: ProgressBar
+var limb_bar: LimbBar
 var place: Label
 var dialog: PanelContainer
 var d_name: Label
@@ -28,7 +29,7 @@ var typing: float = -1.0
 var talking: bool = false
 var docks: Dictionary = {}
 var map: MiniMap
-var face: TextureRect
+var busts: Array[TextureRect] = []      # 左：主角，右：說話的對象
 var face_key: String = ""
 
 
@@ -92,6 +93,8 @@ func _ready() -> void:
 	boss_name = UiKit.label("", 30, UiKit.INK, UiKit.serif(), true)
 	boss_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	boss_box.add_child(boss_name)
+	limb_bar = LimbBar.new()
+	boss_box.add_child(limb_bar)
 	boss_bar = ProgressBar.new()
 	boss_bar.show_percentage = false
 	boss_bar.custom_minimum_size = Vector2(1000, 20)
@@ -107,6 +110,22 @@ func _ready() -> void:
 	log_box = VBoxContainer.new()
 	log_box.add_theme_constant_override("separation", 4)
 	docks["log"] = UiKit.dock(root, log_box, B, E, [34, 0, 0, 40])
+	for i: int in 2:      # 對話立繪，畫在對話框後面
+		var t: TextureRect = TextureRect.new()
+		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		t.anchor_left = float(i)
+		t.anchor_right = float(i)
+		t.anchor_top = 1.0
+		t.anchor_bottom = 1.0
+		t.offset_left = 40.0 if i == 0 else -720.0
+		t.offset_right = t.offset_left + 680.0
+		t.offset_top = -906.0
+		t.offset_bottom = 0.0
+		t.visible = false
+		root.add_child(t)
+		busts.append(t)
 	dialog = PanelContainer.new()
 	dialog.custom_minimum_size = Vector2(1180, 210)
 	dialog.visible = false
@@ -114,13 +133,6 @@ func _ready() -> void:
 	var dh: HBoxContainer = HBoxContainer.new()
 	dh.add_theme_constant_override("separation", 22)
 	dialog.add_child(dh)
-	face = TextureRect.new()
-	face.custom_minimum_size = Vector2(158, 158)
-	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	face.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	face.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	face.visible = false
-	dh.add_child(face)
 	var dv: VBoxContainer = VBoxContainer.new()
 	dv.add_theme_constant_override("separation", 10)
 	dv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -254,10 +266,12 @@ func refresh(stage: Stage) -> void:
 	log_box.visible = not dialog.visible
 	var b: Variant = stage.boss
 	boss_box.visible = b != null and is_instance_valid(b) and not b.dead and b.state != "idle" and not dialog.visible
+	(docks["log"] as MarginContainer).add_theme_constant_override("margin_bottom", 280 if Settings.touch else (190 if boss_box.visible else 40))
 	if boss_box.visible:
 		boss_name.text = b.data["name"]
 		boss_bar.max_value = b.max_hp
 		boss_bar.value = b.hp
+		limb_bar.show_for(b, stage.player.position)
 
 
 func _bar(k: String, v: float, m: float) -> void:
@@ -297,15 +311,28 @@ func _face(speaker: String, look: Dictionary) -> void:
 		for id: String in Story.PEOPLE:
 			if Story.PEOPLE[id]["name"] == speaker:
 				look = Story.PEOPLE[id]
+	if speaker == "莉恩" and not look.is_empty():
+		look = look.merged({"lead": true})
 	face_key = speaker
 	var t: Texture2D = null
 	if Plus.on("face") and not look.is_empty():
 		t = Portrait.of(self, speaker, look, func() -> void:
 			if face_key == speaker and dialog.visible:
 				_face(speaker, look))
-	face.texture = t
-	face.visible = t != null
-	d_text.custom_minimum_size.x = 950 if t else 1130
+	# 日系 RPG 的站法：主角在左、對方在右，說話的人亮、另一邊稍暗
+	var side: int = 0 if speaker == "莉恩" else 1
+	if speaker == "":
+		side = -1
+	elif t:
+		busts[side].texture = t
+		busts[side].visible = true
+	else:
+		busts[side].visible = false
+	if not Plus.on("face"):
+		busts[0].visible = false
+		busts[1].visible = false
+	for i: int in 2:
+		busts[i].modulate = Color.WHITE if i == side else Color(0.5, 0.47, 0.52)
 
 
 func choose(options: Array) -> int:
@@ -330,6 +357,8 @@ func choose(options: Array) -> int:
 
 func close_dialog() -> void:
 	dialog.visible = false
+	for b: TextureRect in busts:
+		b.visible = false
 	talking = false
 
 

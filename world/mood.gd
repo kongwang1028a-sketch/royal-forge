@@ -6,6 +6,7 @@ extends Node3D
 const LOOK: Dictionary = {
 	"town": {"mist": ["#d8d0c4", 0.0], "shaft": ["#ffd9a0", 0.10, 5], "edge": 0.32, "tint": "#1a141000", "mote": ["#fff0c8", 0.1]},
 	"field": {"mist": ["#c6d2cc", 0.34], "shaft": ["#ffe0a4", 0.15, 9], "edge": 0.6, "tint": "#0c141c1c", "mote": ["#fff2c0", 0.12]},
+	"lake": {"mist": ["#cfe0e6", 0.14], "shaft": ["#ffe6b8", 0.14, 7], "edge": 0.58, "tint": "#0a161e1c", "mote": ["#e8f6ff", 0.12]},
 	"golem": {"mist": ["#8c6c60", 0.42], "shaft": ["#a8b4e0", 0.13, 3], "edge": 0.85, "tint": "#10080818", "mote": ["#ff9a4a", 0.7]},
 	"swamp": {"mist": ["#a4b48c", 0.6], "shaft": ["#c8d89a", 0.11, 7], "edge": 0.72, "tint": "#0a140c26", "mote": ["#c8f07a", 0.2]},
 	"treant": {"mist": ["#a4b48c", 0.55], "shaft": ["#d8d89a", 0.15, 6], "edge": 0.8, "tint": "#0a140c26", "mote": ["#c8f07a", 0.25]},
