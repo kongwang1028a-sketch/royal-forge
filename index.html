@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>王都鍛造師</title>
+<meta name="claude:search" content="可在瀏覽器玩的 3D 動作角色扮演遊戲。玩家扮演繼承武器店的女鍛造師，採礦、冶煉、鍛造、賣武器、和魔物戰鬥，一路到魔王城救出公主。A playable 3D blacksmith action RPG in Traditional Chinese with shop management, forging and souls-like combat.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<style>
+html,body{margin:0;height:100%;position:fixed;inset:0;background:#0b0a10;color:#f6ead8;color-scheme:dark;overflow:hidden;font:17px/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+canvas{display:block;outline:0}
+#load{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;padding:24px;text-align:center;background:radial-gradient(circle at 50% 78%,#5a2410,#1c1013 46%,#0b0a10 78%)}
+h1{margin:0;font:700 clamp(38px,8vw,72px)/1.1 "Noto Serif TC","Songti TC",PMingLiU,serif}
+p{margin:0;max-width:32em}
+.bar{width:min(420px,76vw);height:12px;border-radius:6px;background:#2d2224;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:#ffb052}
+#go{display:none;font:700 24px/1 inherit;color:#f6ead8;background:#b8521d;border:3px solid #ffb052;border-radius:16px;padding:20px 44px}
+#turn{display:none;position:fixed;inset:0;z-index:9;place-content:center;justify-items:center;gap:22px;padding:28px;text-align:center;background:#1c1013;font-size:20px}
+#turn i{width:92px;height:52px;border:4px solid #ffb052;border-radius:10px;animation:t 2.4s ease-in-out infinite}
+@keyframes t{0%,25%{transform:rotate(-90deg)}60%,100%{transform:none}}
+@media(prefers-reduced-motion:reduce){#turn i{animation:none}}
+@media(orientation:portrait) and (hover:none) and (pointer:coarse){#turn{display:grid}}
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0">你的瀏覽器不支援遊戲畫面。</canvas>
+<div id="load"><h1>王都鍛造師</h1><p id="msg" role="status">正在生火……</p><div class="bar"><i id="fill"></i></div><button id="go" type="button">點這裡開始</button></div>
+<div id="turn"><i></i><p>請把手機轉成橫向</p><p style="font-size:16px;color:#bfae9c">畫面沒有跟著轉的話，請先關掉手機的「直向鎖定」。</p></div>
+<script src="forge.js"></script>
+<script>
+{
+  // 引擎與遊戲資料以 gzip 存放，這裡邊下載邊解壓，並顯示真實進度
+  const packed = {'forge.wasm': ['engine.bin', 'application/wasm'], 'forge.pck': ['game.bin', 'application/octet-stream']};
+  const total = 21029876, realFetch = window.fetch.bind(window);
+  const msg = document.getElementById('msg'), fill = document.getElementById('fill'), canvas = document.getElementById('canvas');
+  let got = 0;
+  window.fetch = async (url, opt) => {
+    const name = String(url.url || url).split('?')[0].split('/').pop(), p = packed[name];
+    if (!p) return realFetch(url, opt);
+    const r = await realFetch(p[0]);
+    if (!r.ok) throw new Error('下載失敗（' + r.status + '）');
+    const count = new TransformStream({transform(c, t) {
+      got += c.byteLength;
+      fill.style.width = Math.min(100, got / total * 100) + '%';
+      msg.textContent = got < total ? `正在生火…… ${(got / 1e6).toFixed(0)}／${(total / 1e6).toFixed(0)} MB` : '爐子熱了，準備開工……';
+      t.enqueue(c);
+    }});
+    return new Response(r.body.pipeThrough(count).pipeThrough(new DecompressionStream('gzip')), {headers: {'Content-Type': p[1]}});
+  };
+  const fail = e => { console.error(e); msg.textContent = '遊戲無法啟動：' + (e.message || e) + '。請改用最新版的 Chrome、Edge、Firefox 或 Safari。'; };
+  if (!('DecompressionStream' in window) || !Engine.isWebGLAvailable(2)) fail('瀏覽器缺少需要的功能');
+  else new Engine({canvas, canvasResizePolicy: 2, executable: 'forge', mainPack: 'forge.pck', focusCanvas: true, args: [],
+      fileSizes: {'forge.wasm': 39514754, 'forge.pck': 11171424}})
+    .startGame().then(() => {
+      const load = document.getElementById('load'), go = document.getElementById('go');
+      const start = () => { load.remove(); canvas.focus(); };
+      if (!matchMedia('(hover: none) and (pointer: coarse)').matches) return start();
+      // 手機：按一下才進入，順便要求全螢幕與橫向（iPhone 不支援時會直接開始）
+      msg.textContent = '左手拖動移動，右手按按鈕';
+      document.querySelector('.bar').remove();
+      go.style.display = 'block';
+      go.onclick = async () => {
+        start();
+        try { await document.documentElement.requestFullscreen({navigationUI: 'hide'}); await screen.orientation.lock('landscape'); } catch (e) {}
+      };
+    }, fail);
+  canvas.addEventListener('pointerdown', () => canvas.focus());
+}
+</script>
+</body>
+</html>
