@@ -30,7 +30,7 @@ p{margin:0;max-width:32em}
 {
   // 引擎與遊戲資料以 gzip 存放，這裡邊下載邊解壓，並顯示真實進度
   const packed = {'forge.wasm': ['engine.bin', 'application/wasm'], 'forge.pck': ['game.bin', 'application/octet-stream']};
-  const total = 16697078, realFetch = window.fetch.bind(window);
+  const total = 16709050, realFetch = window.fetch.bind(window);
   const msg = document.getElementById('msg'), fill = document.getElementById('fill'), canvas = document.getElementById('canvas');
   let got = 0;
   window.fetch = async (url, opt) => {
@@ -46,10 +46,15 @@ p{margin:0;max-width:32em}
     }});
     return new Response(r.body.pipeThrough(count).pipeThrough(new DecompressionStream('gzip')), {headers: {'Content-Type': p[1]}});
   };
+  // 有兩張顯示卡的電腦，請瀏覽器優先用快的那張（最後仍由瀏覽器與系統決定）
+  const realContext = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (kind, opt) {
+    return realContext.call(this, kind, /^webgl/.test(kind) ? Object.assign({}, opt, {powerPreference: 'high-performance'}) : opt);
+  };
   const fail = e => { console.error(e); msg.textContent = '遊戲無法啟動：' + (e.message || e) + '。請改用最新版的 Chrome、Edge、Firefox 或 Safari。'; };
   if (!('DecompressionStream' in window) || !Engine.isWebGLAvailable(2)) fail('瀏覽器缺少需要的功能');
   else new Engine({canvas, canvasResizePolicy: 2, executable: 'forge', mainPack: 'forge.pck', focusCanvas: true, args: [],
-      fileSizes: {'forge.wasm': 39514754, 'forge.pck': 6844096}})
+      fileSizes: {'forge.wasm': 39514754, 'forge.pck': 6856692}})
     .startGame().then(() => {
       const load = document.getElementById('load'), go = document.getElementById('go');
       const start = () => { load.remove(); canvas.focus(); };
