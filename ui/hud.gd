@@ -331,7 +331,11 @@ func _face(speaker: String, look: Dictionary) -> void:
 	if not Plus.on("face"):
 		busts[0].visible = false
 		busts[1].visible = false
+	var tall: float = minf(906.0, root.size.y * 0.86)      # 手機畫面較矮，縮小才不會切到頭
 	for i: int in 2:
+		busts[i].offset_top = -tall
+		busts[i].offset_left = 20.0 if i == 0 else -20.0 - tall * 0.75
+		busts[i].offset_right = busts[i].offset_left + tall * 0.75
 		busts[i].modulate = Color.WHITE if i == side else Color(0.5, 0.47, 0.52)
 
 
