@@ -9,8 +9,21 @@ var _c: PackedColorArray = PackedColorArray()
 var _i: PackedInt32Array = PackedInt32Array()
 var _glow: Sculpt = null        # 自發光的部分另成一個表面
 var xf: Transform3D = Transform3D.IDENTITY
+## 材質種類，之後畫的東西都套用（見 figure.gdshader）
+const PLAIN: int = 0
+const CLOTH: int = 1
+const LEATHER: int = 2
+const METAL: int = 3
+const HAIR: int = 4
+const SKIN: int = 5
+const WET: int = 6
+var kind: int = PLAIN:
+	set(k):
+		kind = k
+		_kinds.append(Vector2i(_v.size(), k))
+var _kinds: Array[Vector2i] = []
 
-static var _body_mat: StandardMaterial3D
+static var _body_mat: ShaderMaterial
 static var _glow_mat: StandardMaterial3D
 static var _flash_mat: StandardMaterial3D
 static var _soft_mat: StandardMaterial3D
@@ -23,7 +36,7 @@ static var _flat_mat: StandardMaterial3D
 
 
 ## 替材質加上描邊；低畫質時會全部關掉
-static func outline(m: StandardMaterial3D, width: float) -> void:
+static func outline(m: Material, width: float) -> void:
 	var o: StandardMaterial3D = StandardMaterial3D.new()
 	o.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	o.albedo_color = Color("#23151a")
@@ -36,8 +49,9 @@ static func outline(m: StandardMaterial3D, width: float) -> void:
 
 static func set_outline(on: bool) -> void:
 	outline_on = on
+	body_mat().set_shader_parameter("fine", 1.0 if on else 0.0)
 	for a: Array in _outlined:
-		(a[0] as StandardMaterial3D).next_pass = a[1] if on else null
+		(a[0] as Material).next_pass = a[1] if on else null
 
 
 static func _toon_vertex() -> StandardMaterial3D:
@@ -66,10 +80,11 @@ static func flat_mat() -> StandardMaterial3D:
 	return _flat_mat
 
 
-static func body_mat() -> StandardMaterial3D:
+static func body_mat() -> ShaderMaterial:
 	if _body_mat == null:
-		_body_mat = _toon_vertex()
-		outline(_body_mat, 0.011)
+		_body_mat = ShaderMaterial.new()
+		_body_mat.shader = load("res://world/figure.gdshader")
+		outline(_body_mat, 0.005)
 	return _body_mat
 
 
@@ -231,12 +246,12 @@ func loft(path: Array, rad: Array, c: Variant, seg: int = 12, flat: bool = false
 
 
 ## 髮束、角、尾巴、尖刺：貝茲曲線，尾端變尖
-func lock(a: Vector3, b: Vector3, d: Vector3, w: float, th: float, c: Color, tip: Variant = null, seg: int = 8, full: float = 0.55) -> void:
+func lock(a: Vector3, b: Vector3, d: Vector3, w: float, th: float, c: Color, tip: Variant = null, seg: int = 8, full: float = 0.55, n: int = 8) -> void:
 	var path: Array = []
 	var rad: Array = []
 	var cols: Array = []
-	for i: int in 8:
-		var t: float = i / 7.0
+	for i: int in n:
+		var t: float = i / (n - 1.0)
 		path.append(a.lerp(b, t).lerp(b.lerp(d, t), t))
 		var k: float = 1.0 - pow(maxf(0.0, (t - full) / (1.0 - full)), 1.6) if t > full else lerpf(0.72, 1.0, t / full)
 		rad.append(Vector2(w * maxf(k, 0.02), th * maxf(k, 0.02)))
@@ -399,7 +414,7 @@ func cap(c: Color, amount: float, from: float = 0.55) -> void:
 			_c[j] = _c[j].lerp(c, amount)
 
 
-func mesh() -> ArrayMesh:
+func mesh(rig: Array = []) -> ArrayMesh:
 	var m: ArrayMesh = ArrayMesh.new()
 	var keep: Array = []
 	for s: Sculpt in [self, _glow]:
@@ -411,6 +426,25 @@ func mesh() -> ArrayMesh:
 		arr[Mesh.ARRAY_NORMAL] = s._n
 		arr[Mesh.ARRAY_COLOR] = s._c
 		arr[Mesh.ARRAY_INDEX] = s._i
+		if s != _glow:      # 原始位置與材質種類給材質用
+			var a: PackedVector2Array = PackedVector2Array()
+			var b: PackedVector2Array = PackedVector2Array()
+			a.resize(s._v.size())
+			b.resize(s._v.size())
+			var j: int = 0
+			var now: int = PLAIN
+			for i: int in s._v.size():
+				while j < s._kinds.size() and s._kinds[j].x <= i:
+					now = s._kinds[j].y
+					j += 1
+				var v: Vector3 = s._v[i]
+				a[i] = Vector2(v.x, v.y)
+				b[i] = Vector2(v.z, now)
+			arr[Mesh.ARRAY_TEX_UV] = a
+			arr[Mesh.ARRAY_TEX_UV2] = b
+			if not rig.is_empty():
+				arr[Mesh.ARRAY_BONES] = rig[0]
+				arr[Mesh.ARRAY_WEIGHTS] = rig[1]
 		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 		keep.append(arr)
 		m.surface_set_material(m.get_surface_count() - 1, glow_mat() if s == _glow else body_mat())

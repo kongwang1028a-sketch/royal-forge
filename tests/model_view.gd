@@ -2,6 +2,8 @@ extends Node3D
 ## 模型檢視：xvfb-run godot --path . --rendering-driver opengl3 res://tests/model_view.tscn -- <people|foes|bosses> <輸出.png> [動作]
 
 func _ready() -> void:
+	Settings.values["quality"] = "high"
+	Settings._apply()
 	var a: PackedStringArray = OS.get_cmdline_user_args()
 	var env: Environment = Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -47,11 +49,24 @@ func _ready() -> void:
 			h.position = Vector3((i - (ids.size() - 1) / 2.0) * 1.15, 0, 0)
 			h.rotation_degrees.y = 160.0 if i % 2 == 1 else 25.0
 			h.mode = a[2]
+			if a[2] == "run": h.position -= Basis(Vector3.UP, h.rotation.y).z * 5.4 * 70 / 60.0
 			add_child(h)
 			hs.append(h)
 		cam.fov = 22
-		cam.position = Vector3(0, 1.7, 5.2)
+		cam.position = Vector3(0, 1.75, 5.9)
 		cam.look_at(Vector3(0, 0.68, 0))
+	elif a[0] == "roll":
+		for i: int in 7:
+			var h: Humanoid = Humanoid.create(Story.PEOPLE["lien"])
+			h.position = Vector3((i - 3) * 1.1, 0, 0)
+			h.rotation_degrees.y = 65
+			h.mode = "roll"
+			h.progress = i / 6.0
+			add_child(h)
+			hs.append(h)
+		cam.fov = 24
+		cam.position = Vector3(0, 2.4, 8.0)
+		cam.look_at(Vector3(0, 0.6, 0))
 	elif a[0] == "people":
 		var n: int = 0
 		for id: String in Story.PEOPLE:
@@ -86,11 +101,12 @@ func _ready() -> void:
 		cam.fov = 28
 		cam.position = Vector3(0, 9.0, 24.0) if a[0] == "bosses" else Vector3(0, 5.2, 15.5)
 		cam.look_at(Vector3(0, 1.4 if a[0] == "bosses" else 0.45, -0.5))
-	for i: int in 12:
+	for i: int in 70:
 		for h: Humanoid in hs:
 			h._blink = 2.0
-			h.animate(0.05)
-		await get_tree().process_frame
+			if h.mode == "run": h.position += Basis(Vector3.UP, h.rotation.y).z * 5.4 / 60.0      # 讓慣性看得出來
+			h.animate(1.0 / 60.0)
+		if i > 60: await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(a[1])
 	get_tree().quit()

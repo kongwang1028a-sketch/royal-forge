@@ -10,6 +10,7 @@ static func _put(e: Enemy, parent: Node3D, part: String, make: Callable) -> Mesh
 	var key: String = "%s_%s_%s" % [e.id, part, e.mult > 1.0]
 	if not _cache.has(key):
 		var s: Sculpt = Sculpt.new()
+		s.kind = {"slime": Sculpt.WET, "wolf": Sculpt.HAIR, "rock": Sculpt.LEATHER, "golem": Sculpt.LEATHER, "treant": Sculpt.LEATHER}[String(e.data["model"])]
 		make.call(s)
 		_cache[key] = s.mesh()
 	var i: MeshInstance3D = MeshInstance3D.new()
@@ -307,8 +308,10 @@ static func _treant(e: Enemy, c: Color, eye: Color) -> void:
 			s.lock(d * 0.35 + Vector3(0, 3.5, -0.05), d * 1.1 + Vector3(0, 3.9, 0), tip, 0.2, 0.2, c, c.lightened(0.08), 8, 0.1)
 			s.lock(d * 1.0 + Vector3(0, 4.05, 0), d * 1.5 + Vector3(0, 4.0, 0), d * 2.1 + Vector3(0.3 * sin(i * 2.0), 4.4, 0.2 * cos(i)), 0.09, 0.09, c, null, 7, 0.1)
 			if i % 3 != 1:
-				s.rock(tip + Vector3(0, 0.1, 0), Vector3(0.62, 0.42, 0.6), leaf.darkened(0.07 * (i % 3)), 50 + i, Vector3.ZERO, 8)
-				s.rock(tip + d * 0.4 + Vector3(0.2, -0.12, 0), Vector3(0.42, 0.3, 0.4), leaf.lightened(0.09), 60 + i, Vector3.ZERO, 7)
+				for q: int in 6:
+					var a2: float = q * 1.26 + i
+					var o2: Vector3 = Vector3(cos(a2) * 0.42, 0.06, sin(a2) * 0.42) if q < 5 else Vector3(0, 0.3, 0)
+					s.ball(tip + o2, Vector3(0.42, 0.34, 0.42), leaf.darkened(0.3), Vector3.ZERO, 1.0, 10, leaf.lightened(0.12 + 0.04 * (i % 3)))
 			# 垂下的藤蔓
 			var h: Vector3 = d * 1.45 + Vector3(0, 4.2, 0)
 			s.loft([h, h + Vector3(0.05, -0.8, 0.05), h + Vector3(-0.06, -1.6, 0) + d * 0.1, h + Vector3(0.04, -2.3 - 0.4 * (i % 2), 0) + d * 0.1], [0.05, 0.045, 0.04, 0.012], vine, 7)

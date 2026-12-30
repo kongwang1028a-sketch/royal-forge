@@ -191,7 +191,8 @@ static func merge(root: Node3D, skip: Array) -> void:
 		var nb: Transform3D = Transform3D(tr.basis.inverse().transposed(), Vector3.ZERO)
 		for q: int in mi.mesh.get_surface_count():
 			var arr: Array = (mi.mesh.get_meta("arr") as Array)[q] if mi.mesh.has_meta("arr") else mi.mesh.surface_get_arrays(q)
-			var m: StandardMaterial3D = mi.material_override if mi.material_override else mi.mesh.surface_get_material(q)
+			var mm: Material = mi.material_override if mi.material_override else mi.mesh.surface_get_material(q)
+			var m: StandardMaterial3D = Sculpt.scene_mat() if mm == Sculpt.body_mat() else mm as StandardMaterial3D
 			var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 			var col: PackedColorArray = PackedColorArray()
 			var plain: bool = not m.emission_enabled and m.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED and m.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED

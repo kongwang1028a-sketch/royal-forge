@@ -131,6 +131,7 @@ func _build() -> void:
 	if not d.is_empty() and d["stage"] == id:
 		_add_drop(d)
 	_light(1.0)
+	ClothRig.wind = Vector3.ZERO if data.get("indoor", false) else Vector3(1.6, 0.0, 0.7) * (2.2 if data.get("snow", false) else 1.0)
 	apply_quality()
 	Settings.changed.connect(apply_quality)
 
@@ -725,6 +726,8 @@ func _cam(k: float) -> void:
 	elif boss and is_instance_valid(boss) and not boss.dead:
 		look = look.lerp(boss.position, 0.42)
 		off *= 1.25
+	elif Settings.values["near"] and focus == Vector3.INF:
+		off = Vector3(0, 8.4, 8.9)
 	if focus != Vector3.INF:
 		look = focus + Vector3(0, 0.9, 0)
 		off *= 0.62
