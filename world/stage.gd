@@ -204,7 +204,7 @@ func _build() -> void:
 
 func apply_quality() -> void:
 	sun.shadow_enabled = not Settings.low
-	env.glow_enabled = not Settings.low
+	env.glow_enabled = Settings.rich
 	if water:
 		water.apply_quality()
 	var metal: float = 0.0 if not Plus.on("pbr") else (0.35 if data.get("indoor", false) or data.get("dark", false) else 0.75)

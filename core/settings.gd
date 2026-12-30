@@ -119,5 +119,5 @@ func _view() -> void:
 			dpr = float(OS.get_environment("FORGE_TOUCH"))
 		f = minf(1.5, f * clampf(13.0 / 24.0 * dpr / base, 1.0, 1.5))
 	w.content_scale_factor = f
-	w.scaling_3d_scale = clampf([600.0, 800.0, 1300.0][level()] / size.y, 0.35, 1.0)
-	w.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][level()]
+	w.scaling_3d_scale = clampf([600.0, 760.0, 1300.0][level()] / size.y, 0.35, 1.0)
+	w.msaa_3d = Viewport.MSAA_4X if rich else Viewport.MSAA_DISABLED      # 柔邊佔掉一半以上的時間

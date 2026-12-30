@@ -22,7 +22,7 @@ func talk(who: String, text: String, n: String) -> void:
 
 func _ready() -> void:
 	out = OS.get_cmdline_user_args()[0]
-	if not Settings.touch: Settings.values["quality"] = "high"
+	if not Settings.touch: Settings.values["quality"] = OS.get_environment("QUALITY") if OS.has_environment("QUALITY") else "high"
 	Settings._apply()
 	RenderingServer.render_loop_enabled = false
 	m = Main.new()
