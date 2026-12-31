@@ -24,6 +24,7 @@ func _ready() -> void:
 			h.animate(1.0 / 60.0)
 			us += Time.get_ticks_usec() - t0
 			n += 1
+			if h.owed > 0.0: continue      # 配角隔格計算，沒算的那格布料整塊跟著身體，不必量
 			for r: ClothRig in h.rigs:
 				for k: int in r.p.size():
 					var d: float = r.p[k].distance_to(r.global_transform * r.def.rest[k])

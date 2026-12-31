@@ -1,6 +1,6 @@
 class_name ClothRig
-extends Skeleton3D
-## 布料與頭髮的物理：每條「鏈」是一串質點，受重力、慣性、風影響，會被身體與腿頂開，再帶動網格的骨頭。
+extends Node3D
+## 布料與頭髮的物理：每條「鏈」是一串質點，受重力、慣性、風影響，會被身體與腿頂開，再由 Fuse 帶動網格。
 ## 並排的鏈（裙襬、披風）互相牽動，看起來才像一整塊布。
 
 
@@ -106,21 +106,17 @@ var last_h: float = 1.0 / 60.0
 var clock: float = randf() * 9.0
 
 
-static func make(d: Def, mesh: Mesh, skin: Skin) -> ClothRig:
+var bones: Array[Transform3D] = []      # 每根骨頭相對於原形的變化，0 號不動
+
+
+static func make(d: Def, surfs: Array) -> ClothRig:
 	var r: ClothRig = ClothRig.new()
 	r.def = d
-	r.add_bone("root")
-	for c: int in d.off.size():
-		for i: int in d.size[c] - 1:
-			var b: int = r.get_bone_count()
-			r.add_bone("b%d" % b)
-			r.set_bone_rest(b, Transform3D(Basis.IDENTITY, d.rest[d.off[c] + i]))
-			r.set_bone_pose_position(b, d.rest[d.off[c] + i])
+	r.bones.resize(d.bones)
+	r.bones.fill(Transform3D.IDENTITY)
 	var m: MeshInstance3D = MeshInstance3D.new()
-	m.mesh = mesh
-	m.skin = skin if skin else r.create_skin_from_rest_transforms()
+	m.set_meta("surfs", surfs)
 	r.add_child(m)
-	m.skeleton = NodePath("..")
 	return r
 
 
@@ -207,7 +203,6 @@ func _pose(inv: Transform3D) -> void:
 			var b: Vector3 = inv * p[o + i + 1]
 			var r: Vector3 = (def.rest[o + i + 1] - def.rest[o + i]).normalized()
 			var t: Vector3 = (b - a).normalized()
-			set_bone_pose_position(def.bone[c] + i, a)
-			if r.dot(t) > -0.999:
-				set_bone_pose_rotation(def.bone[c] + i, Quaternion(r, t))
+			var k: Basis = Basis(Quaternion(r, t)) if r.dot(t) > -0.999 else bones[def.bone[c] + i].basis
+			bones[def.bone[c] + i] = Transform3D(k, a - k * def.rest[o + i])
 			a = b

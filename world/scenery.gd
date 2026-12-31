@@ -31,10 +31,26 @@ static func _place(p: Node3D, m: Mesh, pos: Vector3, yaw: float = 0.0, sc: Vecto
 
 
 ## 一次做好的大型擺設
+## 只出現一次的佈景。scope 是「哪個場景、什麼狀態」，同一狀態再進來就直接用上次的，不必重捏
+static var scope: String = ""
+static var count: int = 0
+static var _kept: Dictionary = {}
+
 static func _once(p: Node3D, make: Callable, pos: Vector3 = Vector3.ZERO) -> MeshInstance3D:
-	var s: Sculpt = Sculpt.new()
-	make.call(s)
-	return s.put(p, pos)
+	count += 1
+	var key: String = "%s#%d" % [scope, count]
+	var m: Mesh = _kept.get(key)
+	if m == null:
+		var s: Sculpt = Sculpt.new()
+		make.call(s)
+		m = s.mesh()
+		if scope != "":
+			_kept[key] = m
+	var i: MeshInstance3D = MeshInstance3D.new()
+	i.mesh = m
+	i.position = pos
+	p.add_child(i)
+	return i
 
 
 # ---- 自然 ----

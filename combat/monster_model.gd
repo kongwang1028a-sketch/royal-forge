@@ -11,10 +11,12 @@ static func _put(e: Enemy, parent: Node3D, part: String, make: Callable) -> Mesh
 	if not _cache.has(key):
 		var s: Sculpt = Sculpt.new()
 		s.kind = {"slime": Sculpt.WET, "wolf": Sculpt.HAIR, "rock": Sculpt.LEATHER, "golem": Sculpt.LEATHER, "treant": Sculpt.LEATHER}.get(String(e.data["model"]), Sculpt.METAL)
+		Sculpt.tol = 0.02 if e.boss else 0.009
 		make.call(s)
-		_cache[key] = s.mesh()
+		Sculpt.tol = 0.0
+		_cache[key] = s.surfs()
 	var i: MeshInstance3D = MeshInstance3D.new()
-	i.mesh = _cache[key]
+	i.set_meta("surfs", _cache[key])
 	parent.add_child(i)
 	e.meshes.append(i)
 	return i

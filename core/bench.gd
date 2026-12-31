@@ -21,8 +21,8 @@ static func run(m: Main) -> void:
 		var script: float = 0.0
 		for i: int in 240:
 			m.stage.player.mercy = 9.0
-			if i % 40 == 20: Input.action_press("attack")
-			if i % 40 == 22: Input.action_release("attack")
+			if i % 40 == 20: Input.action_press("light")
+			if i % 40 == 22: Input.action_release("light")
 			if i % 60 == 5: Input.action_press("move_right" if i % 120 < 60 else "move_left")
 			if i % 60 == 50:
 				Input.action_release("move_right")
@@ -33,6 +33,7 @@ static func run(m: Main) -> void:
 			last = now
 			if i < 3: first += ms
 			else: frames.append(ms)
+			if i >= 3 and ms > 150.0: print("SPIKE %s frame %d %.0f ms process %.0f player %s" % [a[0], i, ms, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, m.stage.player.state])
 			script = maxf(script, Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0 if i > 150 else 0.0)
 		var order: Array = frames.duplicate()
 		order.sort()

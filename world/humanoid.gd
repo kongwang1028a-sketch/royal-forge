@@ -25,7 +25,9 @@ var swing: int = 0
 var heavy: bool = false       # 雙手高舉、砸到底
 var glint: Color = Color("#dfeaff")
 var trail: BladeTrail
-var parts: Array[MeshInstance3D] = []
+var parts: Array[MeshInstance3D] = []      # 關節上的零件，實際畫的是 fuse
+var fuse: Fuse
+var fine: bool = false
 var rigs: Array[ClothRig] = []      # 會飄動的布料與頭髮
 var owed: float = 0.0
 var _yaw: float = 0.0
@@ -38,15 +40,22 @@ var _key: String
 var _blink: float = 2.0
 static var _cache: Dictionary = {}
 
-const HIP: float = 0.6
+const LEG: float = 1.13        # 腿拉長的比例
+const HIP: float = 0.6 * LEG
 
 
-static func create(d: Dictionary) -> Humanoid:
+## fine：立繪用的精細版。場上的人物只有一百多點高，省略看不出來的細節
+static func create(d: Dictionary, fine: bool = false) -> Humanoid:
 	var h: Humanoid = Humanoid.new()
+	Sculpt.tol = 0.0 if fine else 0.006
 	h._d = d
-	h._key = JSON.stringify(d)
+	h.fine = fine
+	h._key = ("fine" if fine else "") + JSON.stringify(d)
 	h.t = randf() * 6.0
 	h._build()
+	Sculpt.tol = 0.0
+	var w: float = float(d.get("scale", 1.0))
+	h.fuse = Fuse.make(h, h.parts, h._key, AABB(Vector3(-1.3, -0.4, -1.3) * w, Vector3(2.6, 2.8, 2.6) * w))
 	Kit.blob(h, 0.36)
 	return h
 
@@ -61,9 +70,9 @@ func _put(parent: Node3D, part: String, make: Callable) -> MeshInstance3D:
 	if not _cache.has(key):
 		var s: Sculpt = Sculpt.new()
 		make.call(s)
-		_cache[key] = s.mesh()
+		_cache[key] = s.surfs()
 	var i: MeshInstance3D = MeshInstance3D.new()
-	i.mesh = _cache[key]
+	i.set_meta("surfs", _cache[key])
 	parent.add_child(i)
 	parts.append(i)
 	return i
@@ -75,12 +84,11 @@ func _put_rig(parent: Node3D, part: String, make: Callable) -> void:
 	if not _rig_cache.has(key):
 		var d: ClothRig.Def = ClothRig.Def.new()
 		make.call(d)
-		_rig_cache[key] = [d, null if d.groups.is_empty() else d.s.mesh(d.weights()), null]
+		_rig_cache[key] = [d, null if d.groups.is_empty() else d.s.surfs(d.weights())]
 	var c: Array = _rig_cache[key]
 	if c[1] == null:
 		return
-	var r: ClothRig = ClothRig.make(c[0], c[1], c[2])
-	c[2] = r.mesh_node().skin
+	var r: ClothRig = ClothRig.make(c[0], c[1])
 	parent.add_child(r)
 	rigs.append(r)
 	parts.append(r.mesh_node())
@@ -98,13 +106,16 @@ func _build() -> void:
 	body = _node(self, Vector3.ZERO)
 	body.scale = Vector3.ONE * float(_d.get("scale", 1.0))
 	torso = _node(body, Vector3(0, HIP, 0))
-	head = _node(torso, Vector3(0, 0.5, 0))
+	head = _node(torso, Vector3(0, 0.485, 0))
+	head.scale = Vector3.ONE * (1.0 if _d.get("outfit", "") == "kid" else 0.93)
 	for s: float in [-1.0, 1.0]:
-		var leg: Node3D = _node(body, Vector3(0.095 * s * wide, HIP, 0))
+		var leg: Node3D = _node(body, Vector3(0.082 * s * wide, HIP, 0))
+		leg.scale = Vector3(0.92, LEG, 0.92)
 		var shin: Node3D = _node(leg, Vector3(0, -0.28, 0))
 		_put(leg, "leg", _leg)
 		_put(shin, "shin", _shin)
-		var arm: Node3D = _node(torso, Vector3(0.205 * s * wide, 0.385, 0))
+		var arm: Node3D = _node(torso, Vector3(0.186 * s * wide, 0.385, 0))
+		arm.scale = Vector3(0.88, 1.0, 0.88)
 		var fore: Node3D = _node(arm, Vector3(0, -0.2, 0))
 		_put(arm, "arm%d" % s, _arm.bind(s))
 		_put(fore, "fore%d" % s, _fore.bind(s))
@@ -175,8 +186,8 @@ func _arm(s: Sculpt, side: float) -> void:
 	var o: String = _d.get("outfit", "")
 	var puff: float = 1.18 if o in ["smith", "dress", "noble", "baker"] else 1.0
 	s.kind = Sculpt.CLOTH
-	s.ball(Vector3(-0.012 * side, -0.004, 0), Vector3(0.074, 0.072 * puff, 0.074) * w * Vector3(puff, 1, puff), c, Vector3(0, 0, -18 * side), 1.0, 18)
-	_tube(s, Vector3(0, 0.0, 0), Vector3(0, -0.215, 0), 0.07 * w * puff, 0.055 * w, c, 0.04)
+	s.ball(Vector3(-0.012 * side, -0.004, 0), Vector3(0.07, 0.074, 0.07) * w * Vector3(puff, 1, puff), c, Vector3(0, 0, -24 * side), 1.0, 20)
+	_tube(s, Vector3(0, 0.0, 0), Vector3(0, -0.215, 0), 0.066 * w * puff, 0.053 * w, c, 0.03)
 	match o:
 		"smith":
 			s.loft([Vector3(0, -0.165, 0), Vector3(0, -0.18, 0), Vector3(0, -0.205, 0), Vector3(0, -0.222, 0)], [0.062, 0.071, 0.071, 0.06], c.lightened(0.1), 16)
@@ -254,10 +265,10 @@ func _torso(s: Sculpt) -> void:
 	var waist: float = 0.15 if male else 0.128
 	var chest: float = 0.182 if male else 0.166
 	s.kind = Sculpt.SKIN
-	s.loft([Vector3(0, 0.33, 0), Vector3(0, 0.42, 0), Vector3(0, 0.46, 0), Vector3(0, 0.53, 0.005)], [0.09, 0.062, 0.054, 0.054], skin, 16)
+	s.loft([Vector3(0, 0.33, 0), Vector3(0, 0.42, 0), Vector3(0, 0.46, 0), Vector3(0, 0.53, 0.005)], [0.085, 0.05, 0.04, 0.04], skin, 16)
 	s.kind = Sculpt.CLOTH
 	s.loft([Vector3(0, 0.1, 0), Vector3(0, 0.135, 0), Vector3(0, 0.17, 0), Vector3(0, 0.24, 0.004), Vector3(0, 0.3, 0.008), Vector3(0, 0.35, 0.003), Vector3(0, 0.39, 0), Vector3(0, 0.418, 0), Vector3(0, 0.435, 0)],
-		[Vector2(waist * w, 0.112 * w), Vector2(waist * 1.05 * w, 0.118 * w), Vector2(waist * 1.0 * w, 0.112 * w), Vector2(lerpf(waist, chest, 0.6) * w, 0.125 * w), Vector2(chest * w, 0.134 * w), Vector2(chest * 1.02 * w, 0.128 * w), Vector2(0.15 * w, 0.105 * w), Vector2(0.105, 0.085), Vector2(0.07, 0.066)], top, 24)
+		[Vector2(waist * w, 0.112 * w), Vector2(waist * 1.05 * w, 0.118 * w), Vector2(waist * 1.0 * w, 0.112 * w), Vector2(lerpf(waist, chest, 0.6) * w, 0.125 * w), Vector2(chest * w, 0.134 * w), Vector2(chest * 1.02 * w, 0.128 * w), Vector2(0.135 * w, 0.1 * w), Vector2(0.085, 0.074), Vector2(0.052, 0.05)], top, 24)
 	if not male:
 		for x: float in [-0.062, 0.062]:
 			s.ball(Vector3(x, 0.285, 0.075), Vector3(0.072, 0.066, 0.066), top)
@@ -682,10 +693,10 @@ func _cape(d: ClothRig.Def) -> void:
 
 # ---- 頭 ----
 const HC: Vector3 = Vector3(0, 0.235, 0.01)
-const HR: Vector3 = Vector3(0.225, 0.24, 0.215)
+const HR: Vector3 = Vector3(0.23, 0.228, 0.215)
 
 func _taper(y: float) -> float:
-	return 1.0 - 0.3 * pow(maxf(0.0, -y), 1.7) - 0.05 * maxf(0.0, y)
+	return 1.0 - 0.4 * pow(maxf(0.0, -y - 0.12), 1.5) - 0.03 * maxf(0.0, y)
 
 
 ## 臉部座標 (x, y) 對應到頭部表面的點
@@ -723,11 +734,11 @@ func _head(s: Sculpt) -> void:
 	# 臉頰、嘴、鼻
 	if not _d.get("male", false) or _d.get("outfit", "") == "kid":
 		for x: float in [-1.0, 1.0]:
-			s.patch(_surf, Vector2(0.125 * x, -0.085), Vector2(0.032, 0.018), skin.lerp(Color("#ff7f74"), 0.42), 0.0015)
-	s.ball(_surf(Vector2(0, -0.062), -0.004), Vector3(0.012, 0.012, 0.011), skin.lerp(Color("#d98a6c"), 0.25))
+			s.patch(_surf, Vector2(0.132 * x, -0.1), Vector2(0.034, 0.016), skin.lerp(Color("#ff7f74"), 0.42), 0.0015)
+	s.patch(_surf, Vector2(0.004, -0.088), Vector2(0.007, 0.005), skin.lerp(Color("#c4705a"), 0.6), 0.003)      # 鼻子只點一下
 	for i: int in 7:      # 微笑的嘴角
 		var u: float = i / 3.0 - 1.0
-		s.patch(_surf, Vector2(u * 0.034, -0.126 + 0.012 * u * u * (-1.0 if _d.has("stern") else 1.0)), Vector2(0.009, 0.0055), Color("#8a3d38"), 0.003)
+		s.patch(_surf, Vector2(u * 0.026, -0.134 + 0.009 * u * u * (-1.0 if _d.has("stern") else 1.0)), Vector2(0.0075, 0.0042), Color("#94433c"), 0.003)
 	if _d.has("scar"):
 		s.patch(_surf, Vector2(0.1, 0.01), Vector2(0.007, 0.085), skin.darkened(0.28), 0.004, 0.3)
 	_hair(s, hair)
@@ -745,22 +756,26 @@ func _eyes(s: Sculpt) -> void:
 		return
 	var male: bool = _d.get("male", false)
 	var iris: Color = _c("eye", "#7a4a2a")
-	var h: float = 0.052 if male else 0.066
-	var brow: Color = _c("hair", "#553322").darkened(0.25)
+	var h: float = 0.05 if male else 0.066
+	var ew: float = 0.043 if male else 0.05
+	var brow: Color = _c("hair", "#553322").darkened(0.2)
+	var ink: Color = _c("hair", "#553322").darkened(0.62).lerp(Color("#2c1a1c"), 0.6)
 	for x: float in [-1.0, 1.0]:
-		var e: Vector2 = Vector2(0.086 * x, -0.018)
-		s.patch(_surf, e, Vector2(0.046, h + 0.006), Color("#2c1a1c"), 0.002, 0.0, -h * 0.75)
-		s.patch(_surf, e + Vector2(0, -0.005), Vector2(0.041, h - 0.002), Color("#fffaf4"), 0.0035)
-		s.patch(_surf, e + Vector2(-0.005 * x, -0.004), Vector2(0.032, h * 0.86), iris.darkened(0.42), 0.005)
-		s.patch(_surf, e + Vector2(-0.005 * x, -0.02), Vector2(0.026, h * 0.55), iris.lightened(0.12), 0.0065)
-		s.patch(_surf, e + Vector2(-0.005 * x, -0.004), Vector2(0.014, h * 0.42), Color("#1c1014"), 0.008)
-		s.patch(_surf, e + Vector2(0.008, h * 0.42), Vector2(0.012, 0.015), Color.WHITE, 0.0095)
-		s.patch(_surf, e + Vector2(-0.014, -h * 0.45), Vector2(0.006, 0.007), Color.WHITE, 0.0095)
-		# 上睫毛與眉毛
-		s.patch(_surf, e + Vector2(0.004 * x, h * 0.8), Vector2(0.05, 0.014), Color("#2c1a1c"), 0.007, -0.14 * x)
-		if not male:
-			s.patch(_surf, e + Vector2(0.046 * x, h * 0.62), Vector2(0.018, 0.007), Color("#2c1a1c"), 0.007, 0.7 * x)
-		s.patch(_surf, e + Vector2(0.002 * x, h + 0.034), Vector2(0.036, 0.011 if male else 0.007), brow, 0.004, (0.42 if _d.has("stern") else (0.16 if male else -0.1)) * x)
+		var e: Vector2 = Vector2(0.092 * x, -0.034)
+		var g: Vector2 = e + Vector2(-0.006 * x, -0.002)      # 瞳孔略靠中間，眼神才有焦點
+		s.patch(_surf, e, Vector2(ew, h), Color("#fffaf6"), 0.002, 0.0, -h * 0.86, h * 0.8)
+		s.patch(_surf, e + Vector2(0, h * 0.6), Vector2(ew * 0.96, h * 0.2), Color("#d9c8d6"), 0.003)      # 睫毛落在眼白上的影子
+		s.patch(_surf, g, Vector2(ew * 0.72, h * 0.92), iris.darkened(0.5), 0.0045, 0.0, -h * 0.86, h * 0.8)
+		s.patch(_surf, g + Vector2(0, -h * 0.14), Vector2(ew * 0.62, h * 0.7), iris, 0.006)
+		s.patch(_surf, g + Vector2(0, -h * 0.46), Vector2(ew * 0.46, h * 0.32), iris.lightened(0.38), 0.0075)
+		s.patch(_surf, g + Vector2(0, h * 0.02), Vector2(ew * 0.27, h * 0.38), iris.darkened(0.78), 0.0088)
+		s.patch(_surf, g + Vector2(-0.012, h * 0.44), Vector2(0.0125, 0.0155), Color.WHITE, 0.0102)
+		s.patch(_surf, g + Vector2(0.014, -h * 0.42), Vector2(0.0065, 0.0075), Color.WHITE, 0.0102)
+		# 上睫毛：中間厚、往外側揚起
+		s.patch(_surf, e + Vector2(0.0, h * 0.84), Vector2(ew * 1.08, 0.0125 if not male else 0.0095), ink, 0.0088, -0.1 * x)
+		s.patch(_surf, e + Vector2(ew * 0.92 * x, h * 0.62), Vector2(0.02 if not male else 0.012, 0.0075), ink, 0.0088, (-0.95 if male else 0.75) * x)
+		s.patch(_surf, e + Vector2(0, -h * 0.9), Vector2(ew * 0.42, 0.0032), ink.lightened(0.25), 0.004)
+		s.patch(_surf, e + Vector2(0.004 * x, h + 0.036), Vector2(0.036, 0.0085 if male else 0.0055), brow, 0.004, (0.42 if _d.has("stern") else (0.14 if male else -0.12)) * x)
 
 
 ## 閉眼
@@ -771,7 +786,7 @@ func _lids(s: Sculpt) -> void:
 	for x: float in [-1.0, 1.0]:
 		for i: int in 7:
 			var u: float = i / 3.0 - 1.0
-			s.patch(_surf, Vector2(0.086 * x + u * 0.038, -0.045 + 0.016 * u * u), Vector2(0.01, 0.007), Color("#2c1a1c"), 0.004)
+			s.patch(_surf, Vector2(0.092 * x + u * 0.042, -0.056 + 0.016 * u * u), Vector2(0.01, 0.007), Color("#2c1a1c"), 0.004)
 		s.patch(_surf, Vector2(0.088 * x, 0.075), Vector2(0.036, 0.008), _c("hair", "#553322").darkened(0.25), 0.004, 0.22 * x)
 
 
@@ -795,15 +810,13 @@ func _scalp(s: Sculpt, c: Color, front: float, side: float, back: float, fat: fl
 
 
 func _fringe(s: Sculpt, c: Color, xs: Array, len_: float, sweep: float = 0.0, w: float = 0.05) -> void:
-	for i: int in xs.size():
+	for i: int in xs.size():      # 大而少的髮束互相交疊，尾端收尖、略往內彎
 		var x: float = xs[i]
-		var a: Vector3 = HC + Vector3(x * 0.45, 0.225, 0.075)
-		var b: Vector3 = _surf(Vector2(x * 0.95 + sweep * 0.3, 0.17), 0.055)
-		var d: Vector3 = _surf(Vector2(clampf(x + sweep, -0.19, 0.19), 0.115 - len_ * (1.0 if i % 2 == 0 else 0.72)), 0.018)
-		s.lock(a, b, d, w, 0.02, c, c.lightened(0.07), 9, 0.45, 9)
-		# 主髮束旁再疊一絲細髮，輪廓才不會像鋸齒
-		var e: Vector3 = Vector3(w * (0.62 if i % 2 == 0 else -0.62), 0.012, 0.004)
-		s.lock(a + e * 0.5, b + e, d + e * 1.1 + Vector3(0, 0.03, 0.004), w * 0.4, 0.014, c.lightened(0.05), c.lightened(0.12), 7, 0.4, 7)
+		var big: float = [1.0, 0.76, 0.92, 0.7, 1.05, 0.82][i % 6]
+		var a: Vector3 = HC + Vector3(x * 0.4, 0.222, 0.06)
+		var b: Vector3 = _surf(Vector2(x * 1.0 + sweep * 0.25, 0.165), 0.05 + 0.006 * (i % 2))
+		var d: Vector3 = _surf(Vector2(clampf(x + sweep - 0.012 * signf(x), -0.195, 0.195), 0.108 - len_ * big), 0.016 + 0.005 * (i % 2))
+		s.lock(a, b, d, w * 1.32, 0.019, c.lightened(0.03 * (i % 2)), c.lightened(0.09), 9, 0.4, 9)
 
 
 func _hair(s: Sculpt, c: Color) -> void:
@@ -818,22 +831,28 @@ func _hair(s: Sculpt, c: Color) -> void:
 		"short":
 			_scalp(s, c, 0.55, 0.1, -0.5)
 			_fringe(s, c, [-0.15, -0.08, -0.01, 0.06, 0.13], 0.055, 0.055, 0.052)
-			for i: int in 17:      # 後頸層次
-				var a: float = PI + ((i % 9) - 4) * 0.33 + (0.16 if i > 8 else 0.0)
-				var d: Vector3 = Vector3(sin(a), 0, cos(a))
-				var y: float = 0.08 if i > 8 else 0.0
-				s.lock(HC + d * 0.2 + Vector3(0, 0.04 + y, 0), HC + d * 0.265 + Vector3(0, -0.05 + y, 0), HC + d * 0.222 + Vector3(0.02 * sin(i * 2.0), -0.17 + y - 0.03 * (i % 2), 0), 0.046, 0.022, c.lightened(0.03 * (i % 3)), c.lightened(0.1), 8, 0.4, 7)
+			for t: int in 3:      # 由下往上三層，每層從頭頂方向順下來，蓋住下一層的根部
+				var cnt: int = [7, 6, 5][t]
+				for i: int in cnt:
+					var a: float = PI + (i - (cnt - 1) / 2.0) * [0.44, 0.47, 0.5][t]
+					var d: Vector3 = Vector3(sin(a), 0, cos(a))
+					var top: float = [0.06, 0.13, 0.19][t]
+					var end: float = [-0.17, -0.09, 0.0][t] - 0.03 * (i % 2)
+					var r0: float = [0.2, 0.17, 0.1][t]
+					s.lock(HC + d * r0 + Vector3(0, top, 0), HC + d * (0.262 + 0.008 * t) + Vector3(0, lerpf(top, end, 0.42), 0), HC + d * (0.226 + 0.012 * t) + Vector3(0.018 * sin(i * 2.0), end, 0), 0.07, 0.02, c.lightened(0.02 * t + 0.02 * (i % 2)), c.lightened(0.08), 8, 0.42, 7)
 		"messy":
 			_scalp(s, c, 0.6, 0.0, -0.5)
 			_fringe(s, c, [-0.17, -0.11, -0.05, 0.02, 0.09, 0.15], 0.075, -0.02, 0.046)
-			for i: int in 40:
-				var a: float = i * 2.399
-				var u: float = -0.4 + 1.3 * (i / 40.0)
-				var d: Vector3 = Vector3(sin(a) * sqrt(1.0 - u * u), u, cos(a) * sqrt(1.0 - u * u) - 0.3).normalized()
-				if d.z > 0.1 and u < 0.62:      # 不要遮到臉
-					continue
-				var side: Vector3 = Vector3(cos(a), 0, -sin(a)) * 0.05 * sin(i * 1.7)
-				s.lock(HC + d * 0.205 + Vector3(0, 0.05, 0), HC + d * 0.272 + side * 0.4, HC + d * 0.247 + Vector3(0, -0.12, -0.01) + side, 0.05, 0.019, c.lightened(0.03 * (i % 3)), c.lightened(0.13), 7, 0.35, 7)
+			for t: int in 4:      # 四層微捲的髮束，尾端往左右翹
+				var cnt: int = [8, 8, 7, 5][t]
+				for i: int in cnt:
+					var a: float = PI + (i - (cnt - 1) / 2.0) * [0.42, 0.44, 0.48, 0.62][t] + 0.1 * (t % 2)
+					var d: Vector3 = Vector3(sin(a), 0, cos(a))
+					var q: Vector3 = Vector3(cos(a), 0, -sin(a)) * (0.045 if (i + t) % 2 == 0 else -0.045)
+					var top: float = [0.05, 0.11, 0.17, 0.215][t]
+					var end: float = [-0.16, -0.1, -0.02, 0.09][t] - 0.025 * (i % 2)
+					var r0: float = [0.2, 0.18, 0.13, 0.05][t]
+					s.lock(HC + d * r0 + Vector3(0, top, 0), HC + d * (0.272 + 0.006 * t) - q * 0.5 + Vector3(0, lerpf(top, end, 0.45) + 0.02, 0), HC + d * (0.25 + 0.01 * t) + q + Vector3(0, end, 0), 0.062, 0.021, c.lightened(0.02 * t), c.lightened(0.07), 8, 0.4, 7)
 		"long":
 			_scalp(s, c, 0.6, -0.1, -0.7)
 			_fringe(s, c, [-0.165, -0.105, -0.04, 0.03, 0.1, 0.16], 0.075, 0.0)
@@ -1005,13 +1024,13 @@ func _headgear(s: Sculpt) -> void:
 				var b: Basis = Basis.from_euler(Vector3(-0.5, 0.3 * x, 0))
 				var out: Vector3 = b * Vector3.BACK
 				s.kind = Sculpt.LEATHER
-				s.loft([o - out * 0.03, o - out * 0.005, o + out * 0.01], [0.063, 0.067, 0.062], Color("#6b4229"), 22)
+				s.loft([o - out * 0.03, o - out * 0.005, o + out * 0.01], [0.054, 0.058, 0.053], Color("#6b4229"), 22)
 				s.kind = Sculpt.METAL
 				var ring: Array = []
 				for i: int in 25:
 					var a: float = TAU * i / 24.0
-					ring.append(o + out * 0.016 + b * Vector3(cos(a) * 0.055, sin(a) * 0.055, 0))
-				s.loft(ring, _same(0.012, 25), Color("#d2a04a"), 10, false, false)
+					ring.append(o + out * 0.016 + b * Vector3(cos(a) * 0.047, sin(a) * 0.047, 0))
+				s.loft(ring, _same(0.0105, 25), Color("#d2a04a"), 10, false, false)
 				for i: int in 6:
 					var a: float = TAU * i / 6.0 + 0.3
 					s.ball(o + out * 0.028 + b * Vector3(cos(a) * 0.055, sin(a) * 0.055, 0), Vector3(0.005, 0.005, 0.005), Color("#f0cf80"), Vector3.ZERO, 1.0, 6)
@@ -1177,8 +1196,7 @@ func hold(recipe: String) -> void:
 
 
 func set_flash(on: bool) -> void:
-	for p: MeshInstance3D in parts:
-		p.material_overlay = Sculpt.flash_mat() if on else null
+	fuse.material_overlay = Sculpt.flash_mat() if on else null
 
 
 func animate(dt: float, speed: float = 1.0) -> void:
@@ -1364,6 +1382,7 @@ func animate(dt: float, speed: float = 1.0) -> void:
 		var shut: bool = _blink < 0.0 or mode in ["hurt", "dead", "drink"]
 		eyes.visible = not shut
 		lids.visible = shut
+	fuse.pose()
 
 ## 揮擊時的刀光
 func _trail(dt: float) -> void:
@@ -1390,7 +1409,10 @@ func _simulate(dt: float) -> void:
 		owed = 0.0
 		return
 	_beat += 1
-	if Settings.low and not get_parent() is Player and _beat % 2 == 0:
+	# 主角每格算；其他人隔格算，站著不動的再少一些，低畫質減半
+	var gap: int = 1 if get_parent() is Player else (2 if mode != "idle" else 3) * (2 if Settings.low else 1)
+	if fine or owed > 0.09: gap = 1
+	if _beat % gap != 0:
 		return
 	var sc: float = body.scale.x
 	var w: float = float(_d.get("wide", 1.0))

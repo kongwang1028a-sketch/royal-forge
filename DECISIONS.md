@@ -83,3 +83,14 @@
 - 畫質分高、中、低。自動：手機低、內建顯示中、獨立顯卡高；持續低於約 38 格／秒會自動降一級，記在 `auto_drop`。
 - 中畫質保留陰影與描邊，3D 高度最多 760 點，沒有柔邊（MSAA）、光暈、水面反射與景深。`tests/bench.tscn` 可比較三種畫質的負擔。網址加 `?q=low|mid|high` 可以指定畫質測試。
 - 開場前的 `core/warmup.gd` 會在載入畫面後面把各種材質先畫一次，避免進遊戲後第一次看到時頓住。網頁的載入畫面等遊戲呼叫 `forgeReady()` 才收起。
+
+## 1.4 版：卡頓修正與人物重製
+- 主要卡頓來源：引擎會丟掉沒人使用的材質與編譯結果，特效（警示範圍、砸地、劍氣）每次出現、每次換場景都重新編譯。`core/warmup.gd` 現在會把每種材質先畫一次並永久留一份（`_alive`）。**新增特效時，要在 `Warmup._effects` 加上一次**，否則第一次出現會頓。
+- 音樂與音效在載入時先交給瀏覽器解碼（`Audio.prepare`）。
+- 每個人物與魔物合併成一個骨架網格（`world/fuse.gd`），原本的零件節點只當關節。`parts` 裡的 MeshInstance3D 沒有網格，資料在 `surfs` 這個 meta。
+- `Sculpt.tol`：省略形狀差不到這個距離的細節。場上人物 0.006、魔物 0.009、頭目與佈景 0.02、對話立繪 0（完整）。
+- 佈景依「場景＋狀態」重複使用（`Scenery.scope`）；會影響造型的新狀態要加進 `Stage.create` 的 `look`。
+- 人物外觀改成日系平塗：亮暗兩階、暗面偏暖紫、描邊用各部位的深色。頭身比、頸、肩、腿、眼睛、頭髮依立繪重做。
+- 配角的布料隔格計算；水面倒影隔格更新。
+- 效能測試：網址加 `?bench=1` 會自動巡過各場景並印出每格時間。
+- 參考的公開技能（只取方法，沒有使用其程式或素材）：codepawl/creator-generalist、droppedoutofcontext/claude-3d-character-skill、remi-kailli/blender-procedural-animation-skill，皆為 MIT。

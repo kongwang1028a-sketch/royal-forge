@@ -52,7 +52,15 @@ static func create(id_: String, spawn: String) -> Stage:
 	s.data = Game.load_json("stages")[id_]
 	s.half = Vector2(s.data["size"][0], s.data["size"][1]) / 2.0
 	s.safe = s.data.get("safe", false) or s.data.get("indoor", false)
+	Sculpt.tol = 0.02
+	var look: Array = [(Game.st["smelting"] as Dictionary).is_empty(), Game.st["mined"], Plus.on("bounty")]      # 會影響佈景造型的狀態
+	for it: Dictionary in s.data["interact"]:
+		if it.has("flag"): look.append(Game.has(it["flag"]))
+	Scenery.scope = "%s_%d" % [id_, str(look).hash()]
+	Scenery.count = 0
 	s._build()
+	Scenery.scope = ""
+	Sculpt.tol = 0.0
 	var p: Array = s.data["spawns"].get(spawn, s.data["spawns"].values()[0])
 	s.player = Player.new()
 	s.player.stage = s
@@ -103,6 +111,7 @@ func _build() -> void:
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 40.0
+	sun.shadow_normal_bias = 2.6      # 布料的皺褶才不會有一條條的假影
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	add_child(sun)
 	cam = Camera3D.new()
@@ -437,13 +446,13 @@ func _town() -> void:
 			var x: float = -half.x
 			while x < half.x:
 				var l: float = pave.randf_range(0.62, 1.05)
-				q.ball(Vector3(x + l / 2.0, -0.035, -1.35 + r * 0.6), Vector3(l / 2.0 - 0.02, 0.06, 0.285), Color("#a89c8a").darkened(pave.randf_range(0.0, 0.12)), Vector3.ZERO, 0.35, 8)
+				q.rbox(Vector3(x + l / 2.0, -0.035, -1.35 + r * 0.6), Vector3(l - 0.04, 0.12, 0.57), Color("#a89c8a").darkened(pave.randf_range(0.0, 0.12)))
 				x += l
 		for i: int in 150:
 			var v: Vector3 = Vector3(pave.randf_range(-half.x, half.x), -0.035, pave.randf_range(-half.y, half.y))
 			if v.z < -2.0 or v.z > 3.2:
 				for k: int in 3:
-					q.ball(v + Vector3(k * 0.42, 0, 0.16 * (k % 2)), Vector3(0.2, 0.045, 0.17), Color("#988d7e").lightened(0.05 * (k % 2)), Vector3(0, i * 20, 0), 0.6, 7)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					q.rbox(v + Vector3(k * 0.42, 0, 0.16 * (k % 2)), Vector3(0.38, 0.09, 0.32), Color("#988d7e").lightened(0.05 * (k % 2)), Vector3(0, i * 20, 0), 0.12)).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for h: Array in data["houses"]:
 		Scenery.house(self, Vector3(h[0], 0, h[1]), h[2], h[3], h[4], Color(h[5]), Color(h[6]), h[7])
 		rects.append(Rect2(h[0] - h[2] / 2.0, h[1] - h[3] / 2.0, h[2], h[3]))
@@ -1003,9 +1012,9 @@ func debris(n: Node3D, from: Vector3) -> void:
 	add_child(c)
 	c.global_transform = n.global_transform
 	for m: Node in n.get_children():
-		if m is MeshInstance3D and (m as MeshInstance3D).mesh:
+		if m is MeshInstance3D and m.has_meta("surfs"):
 			var q: MeshInstance3D = MeshInstance3D.new()
-			q.mesh = (m as MeshInstance3D).mesh
+			q.mesh = Fuse.solo(m)
 			q.transform = (m as MeshInstance3D).transform
 			c.add_child(q)
 	var a: Vector3 = c.position

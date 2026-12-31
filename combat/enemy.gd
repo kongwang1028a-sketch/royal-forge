@@ -24,7 +24,8 @@ var slow_t: float = 0.0
 var model: Node3D
 var human: Humanoid
 var parts: Dictionary = {}
-var meshes: Array[MeshInstance3D] = []
+var meshes: Array[MeshInstance3D] = []      # 建造時是零件，之後換成合併好的 fuse
+var fuse: Fuse
 var _lit: bool = false
 var _soul: bool = false
 var stuck_t: float = 0.0       # 被障礙擋住時，繞路的剩餘時間
@@ -117,9 +118,15 @@ func _build() -> void:
 			MonsterModel.plates(self, kind == "king")
 		if kind != "mage":
 			human.hold("hammer" if kind == "king" else "sword")
-		meshes.append_array(human.parts)
+	Sculpt.tol = 0.0
+	if not meshes.is_empty():
+		var reach: float = maxf(2.2, bar_height() * 0.9)
+		fuse = Fuse.make(human if human else model, meshes, "%s_%s_%s" % [id, mult > 1.0, "plates" if human else ""], AABB(Vector3(-reach, -0.5, -reach), Vector3(reach * 2, reach * 1.8, reach * 2)))
+		meshes = [fuse]
+	if human:
+		meshes.append(human.fuse)
 	bar = Node3D.new()
-	bar.position.y = {"slime": 1.5, "wolf": 1.9 * s, "rock": 2.0, "golem": 5.0, "treant": 5.6}.get(data["model"], 2.0 * s + 0.2)
+	bar.position.y = bar_height()
 	bar.position.y *= grow
 	bar.visible = false
 	add_child(bar)
@@ -130,6 +137,11 @@ func _build() -> void:
 	if not boss:
 		Kit.add(bar, Kit.box(1.24, 0.15, 0.03), Kit.mat(Color("#1a1216"), 1, 0, 0.01), Vector3.ZERO, Vector3.ZERO, false)
 		bar_fill = Kit.add(bar, Kit.box(1.2, 0.11, 0.05), Kit.mat(Color("#e0573e"), 1, 0, 0.7), Vector3(0, 0, 0.02), Vector3.ZERO, false)
+
+
+func bar_height() -> float:
+	var s: float = float(data.get("scale", 1.0))
+	return {"slime": 1.5, "wolf": 1.9 * s, "rock": 2.0, "golem": 5.0, "treant": 5.6}.get(data["model"], 2.0 * s + 0.2)
 
 
 func _go(s: String) -> void:
@@ -600,6 +612,8 @@ func _pose(dt: float) -> void:
 
 ## 受擊時全身閃白
 func _flash() -> void:
+	if fuse:
+		fuse.pose()
 	var on: bool = flash > 0.55
 	if on != _lit:
 		_lit = on

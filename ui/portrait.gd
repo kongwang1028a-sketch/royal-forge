@@ -37,17 +37,17 @@ static func _shoot(host: Node, key: String, look: Dictionary, ready_cb: Callable
 	var sun: DirectionalLight3D = DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-32, 38, 0)
 	sun.light_color = Color("#ffe6c4")
-	sun.light_energy = 0.75
+	sun.light_energy = 0.95
 	v.add_child(sun)
-	var h: Humanoid = Humanoid.create(look)
+	var h: Humanoid = Humanoid.create(look, true)
 	h.rotation.y = -0.34 if look.get("lead", false) else 0.34      # 主角站左邊、其他人站右邊，都朝向畫面中間
 	v.add_child(h)
 	var s: float = float(look.get("scale", 1.0))
 	var cam: Camera3D = Camera3D.new()
 	cam.fov = 30.4
 	v.add_child(cam)
-	var at: Vector3 = h.head.global_position + Vector3(0, -0.23 * s, 0)
-	cam.position = at + Vector3(0, 0.1, 2.75 * s)
+	var at: Vector3 = h.head.global_position + Vector3(0, -0.13 * s, 0)
+	cam.position = at + Vector3(0, 0.1, 2.4 * s)
 	cam.look_at(at)
 	cam.current = true
 	for i: int in 8:      # 讓頭髮和布料先垂好

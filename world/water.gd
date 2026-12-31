@@ -41,6 +41,8 @@ static func create(s: Stage) -> Water:
 	return w
 
 
+var beat: int = 0
+
 func apply_quality() -> void:
 	var on: bool = Settings.rich and Plus.on("water")
 	m.set_shader_parameter("real", 1.0 if on else 0.0)
@@ -51,7 +53,7 @@ func apply_quality() -> void:
 		add_child(view)
 		eye = Camera3D.new()
 		eye.cull_mask = 1
-		eye.far = 48.0
+		eye.far = 34.0
 		var e: Environment = Environment.new()
 		e.background_mode = Environment.BG_COLOR
 		e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -78,11 +80,12 @@ func step(dt: float) -> void:
 		return
 	var c: Camera3D = stage.cam
 	var seen: bool = boxes.any(func(b: AABB) -> bool: return c.is_position_behind(b.get_center()) == false and _in_view(c, b))
-	view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if seen else SubViewport.UPDATE_DISABLED
-	if not seen:
+	beat += 1      # 倒影隔格更新，看不出差別，負擔減半
+	view.render_target_update_mode = SubViewport.UPDATE_ONCE if seen and beat % 2 == 0 else SubViewport.UPDATE_DISABLED
+	if not seen or beat % 2 == 1:
 		return
 	var win: Vector2 = Vector2(c.get_viewport().get_visible_rect().size)
-	var size: Vector2i = Vector2i(win * minf(1.0, 540.0 / win.y))
+	var size: Vector2i = Vector2i(win * minf(1.0, 420.0 / win.y))
 	if view.size != size:
 		view.size = size
 	var b: Basis = c.global_basis

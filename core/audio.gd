@@ -62,6 +62,26 @@ func music(track: String) -> void:
 	create_tween().tween_property(_music, "volume_db", linear_to_db(maxf(0.0001, float(Settings.values["music"]) * 0.55)), 1.5)
 
 
+## 瀏覽器會在第一次播放時把整首音樂解開，畫面會停住。載入時先做完
+func prepare() -> void:
+	if not OS.has_feature("web"):
+		return
+	var all: Array = _streams.values()
+	for f: String in ["town", "field", "wild", "boss", "king"]:
+		var path: String = "res://assets/audio/music_%s.ogg" % f
+		if ResourceLoader.exists(path):
+			var st: AudioStreamOggVorbis = load(path)
+			st.loop = true
+			_kept.append(st)
+			all.append(st)
+	for st: AudioStream in all:
+		if not AudioServer.is_stream_registered_as_sample(st):
+			AudioServer.register_stream_as_sample(st)
+			await get_tree().process_frame
+
+var _kept: Array = []
+
+
 func music_volume() -> void:
 	if _music:
 		_music.volume_db = linear_to_db(maxf(0.0001, float(Settings.values["music"]) * 0.55))

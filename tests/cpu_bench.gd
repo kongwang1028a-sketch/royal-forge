@@ -24,16 +24,17 @@ func _ready() -> void:
 			var ms: float = (Time.get_ticks_usec() - u) / 1000.0
 			if ms > 8.0: slow.append([i, snappedf(ms, 0.1)])
 		print("   慢格 ", slow)
-	for id: String in ["lien", "kai", "mother", "king"]:
-		if not Story.PEOPLE.has(id): continue
+	Humanoid._cache.clear()
+	Humanoid._rig_cache.clear()
+	Fuse._cache.clear()
+	for id: String in Story.PEOPLE:
+		var t0: int = Time.get_ticks_usec()
 		var h: Humanoid = Humanoid.create(Story.PEOPLE[id])
+		var t1: int = Time.get_ticks_usec()
+		var h2: Humanoid = Humanoid.create(Story.PEOPLE[id])
 		var n: int = 0
-		var parts: String = ""
-		for p: MeshInstance3D in h.parts:
-			var k: int = 0
-			for i: int in p.mesh.get_surface_count(): k += p.mesh.surface_get_array_index_len(i) / 3
-			n += k
-			parts += " %d" % k
-		print(id, " 三角形 ", n, " 部件 ", h.parts.size(), "：", parts)
+		for i: int in h.fuse.mesh.get_surface_count(): n += h.fuse.mesh.surface_get_array_index_len(i) / 3
+		print("%s 三角形 %d　第一次 %.1f ms　之後 %.2f ms" % [id, n, (t1 - t0) / 1000.0, (Time.get_ticks_usec() - t1) / 1000.0])
 		h.free()
+		h2.free()
 	get_tree().quit()

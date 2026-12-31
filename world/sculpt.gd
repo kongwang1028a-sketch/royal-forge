@@ -43,6 +43,10 @@ static func outline(m: Material, width: float) -> void:
 	o.cull_mode = BaseMaterial3D.CULL_FRONT
 	o.grow = true
 	o.grow_amount = width
+	if m is ShaderMaterial:      # 人物：線條用各部位自己的深色，比全黑柔和
+		o.vertex_color_use_as_albedo = true
+		o.vertex_color_is_srgb = true
+		o.albedo_color = Color("#6b3f45")
 	_outlined.append([m, o])
 	m.next_pass = o if outline_on else null
 
@@ -116,8 +120,70 @@ func glow() -> Sculpt:
 	return _glow
 
 
+## 省略細節：拿掉之後，形狀差不到 tol（公尺）的列與欄就不畫。0 為全部保留
+static var tol: float = 0.0
+var exact: bool = false
+
+static func _off(p: Vector3, a: Vector3, b: Vector3) -> float:
+	var ab: Vector3 = b - a
+	var l: float = ab.length_squared()
+	return p.distance_squared_to(a + ab * clampf((p - a).dot(ab) / l, 0.0, 1.0) if l > 1e-12 else a)
+
+
+static func _thin(rows: Array, colors: Array, wrap: bool) -> Array:
+	var lim: float = tol * tol
+	var nr: int = rows.size()
+	var nk: int = rows[0].size()
+	var last_c: int = colors.size() - 1
+	var keep: Array = [0]
+	for r: int in range(1, nr - 1):
+		var p: int = keep[-1]
+		var drop: bool = r - p < 3
+		if drop:
+			var c0: Color = colors[mini(p, last_c)]
+			var c1: Color = colors[mini(r, last_c)]
+			var c2: Color = colors[mini(r + 1, last_c)]
+			var m: Color = c0.lerp(c2, float(r - p) / (r + 1 - p))
+			drop = absf(m.r - c1.r) + absf(m.g - c1.g) + absf(m.b - c1.b) < 0.07
+		if drop:
+			for q: int in range(p + 1, r + 1):
+				for k: int in range(0, nk, 2 if nk > 9 else 1):
+					if _off(rows[q][k], rows[p][k], rows[r + 1][k]) > lim:
+						drop = false
+						break
+				if not drop: break
+		if not drop:
+			keep.append(r)
+	keep.append(nr - 1)
+	var cols: Array = []
+	var out: Array = []
+	for r: int in keep:
+		cols.append(colors[mini(r, last_c)])
+		out.append(rows[r])
+	while nk >= 8 and (nk % 2 == 0 if wrap else nk % 2 == 1):
+		var ok: bool = true
+		for row: PackedVector3Array in out:
+			for k: int in range(1, nk, 2):
+				if _off(row[k], row[k - 1], row[(k + 1) % nk]) > lim:
+					ok = false
+					break
+			if not ok: break
+		if not ok: break
+		for i: int in out.size():
+			var half: PackedVector3Array = PackedVector3Array()
+			for k: int in range(0, nk, 2):
+				half.append(out[i][k])
+			out[i] = half
+		nk = out[0].size()
+	return [out, cols]
+
+
 ## rows[r][k] 是曲面上的點，左右相接。colors 每列一色。flat 為硬邊
 func grid(rows: Array, colors: Array, wrap: bool = true, flat: bool = false) -> void:
+	if tol > 0.0 and not flat and not exact:
+		var thin: Array = _thin(rows, colors, wrap)
+		rows = thin[0]
+		colors = thin[1]
 	var nr: int = rows.size()
 	var nk: int = rows[0].size()
 	var last: int = nk if wrap else nk - 1
@@ -247,6 +313,9 @@ func loft(path: Array, rad: Array, c: Variant, seg: int = 12, flat: bool = false
 
 ## 髮束、角、尾巴、尖刺：貝茲曲線，尾端變尖
 func lock(a: Vector3, b: Vector3, d: Vector3, w: float, th: float, c: Color, tip: Variant = null, seg: int = 8, full: float = 0.55, n: int = 8) -> void:
+	if tol > 0.0 and tol < 0.01:      # 場上人物的髮束
+		seg = 5
+		n = mini(n, 6)
 	var path: Array = []
 	var rad: Array = []
 	var cols: Array = []
@@ -318,15 +387,18 @@ func _mix(a: PackedVector3Array, b: PackedVector3Array, t: float) -> PackedVecto
 ## 貼在任意曲面上的橢圓片，surf 把 (x, y) 轉成表面點
 func patch(surf: Callable, at: Vector2, r: Vector2, c: Color, off: float, rot: float = 0.0, y0: float = -9.0, y1: float = 9.0) -> void:
 	var rows: Array = []
+	var seg: int = 18 if tol <= 0.0 else (12 if maxf(r.x, r.y) > 0.02 else 7)
 	for i: int in 4:
 		var row: PackedVector3Array = PackedVector3Array()
-		for k: int in 18:
-			var a: float = TAU * k / 18.0
+		for k: int in seg:
+			var a: float = TAU * k / seg
 			var p: Vector2 = Vector2(cos(a) * r.x, clampf(sin(a) * r.y, y0, y1)) * (i / 3.0)
 			row.append(surf.call(at + p.rotated(rot), off))
 		rows.append(row)
 	var before: int = _n.size()
+	exact = true
 	grid(rows, [c])
+	exact = false
 	for j: int in range(before, _n.size()):   # 臉上的圖案跟著臉一起受光，並固定朝前
 		_n[j] = xf.basis * Vector3(0, 0.12, 1).normalized()
 
@@ -414,9 +486,9 @@ func cap(c: Color, amount: float, from: float = 0.55) -> void:
 			_c[j] = _c[j].lerp(c, amount)
 
 
-func mesh(rig: Array = []) -> ArrayMesh:
-	var m: ArrayMesh = ArrayMesh.new()
-	var keep: Array = []
+## 畫好的資料：[[陣列, 是否發光], …]
+func surfs(rig: Array = []) -> Array:
+	var out: Array = []
 	for s: Sculpt in [self, _glow]:
 		if s == null or s._v.is_empty():
 			continue
@@ -445,11 +517,23 @@ func mesh(rig: Array = []) -> ArrayMesh:
 			if not rig.is_empty():
 				arr[Mesh.ARRAY_BONES] = rig[0]
 				arr[Mesh.ARRAY_WEIGHTS] = rig[1]
-		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-		keep.append(arr)
-		m.surface_set_material(m.get_surface_count() - 1, glow_mat() if s == _glow else body_mat())
+		out.append([arr, s == _glow])
+	return out
+
+
+static func build(list: Array) -> ArrayMesh:
+	var m: ArrayMesh = ArrayMesh.new()
+	var keep: Array = []
+	for q: Array in list:
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, q[0])
+		m.surface_set_material(m.get_surface_count() - 1, glow_mat() if q[1] else body_mat())
+		keep.append(q[0])
 	m.set_meta("arr", keep)      # 合併佈景時直接用，不必向顯示卡讀回
 	return m
+
+
+func mesh() -> ArrayMesh:
+	return build(surfs())
 
 
 func put(parent: Node3D, pos: Vector3 = Vector3.ZERO) -> MeshInstance3D:
