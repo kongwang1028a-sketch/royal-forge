@@ -41,6 +41,8 @@ func _ready() -> void:
 	if OS.has_feature("web"):
 		for i: int in 3: await get_tree().process_frame
 		JavaScriptBridge.eval("window.forgeReady&&window.forgeReady()", true)
+		if str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('bench')||''", true)) == "1":
+			Bench.run(self)
 
 
 # ---- 標題 ----
