@@ -237,6 +237,11 @@ def build(name, r):
     tex["iris"] = tint(tex["iris"], col["eye"], lo=0.3)
     if "mood" in r: eyes(tex, r["mood"])
     for s, f in r.get("paint", {}).items(): tex[s] = f(tex[s], sys.modules["__main__"])
+    k = np.asarray(tex["skin"].convert("RGBA")).astype(float)
+    if (k[..., 3] < 128).mean() > 0.05:      # 有些素材把衣服底下的皮膚設成透明，換穿低領衣服時脖子會不見，補上膚色
+        on = k[(k[..., 3] > 200) & (k[..., 0] > 225)][:, :3]
+        under = Image.new("RGBA", tex["skin"].size, tuple(int(x) for x in np.median(on, 0)) + (255,))
+        tex["skin"] = Image.alpha_composite(under, tex["skin"].convert("RGBA"))
     if "skin" in col:
         for s in ("face", "skin"):
             a = np.asarray(tex[s]).astype(float); a[..., :3] *= rgb(col["skin"]) / rgb("#ffe9da"); tex[s] = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA")

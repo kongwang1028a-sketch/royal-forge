@@ -179,6 +179,9 @@ func _build_anime() -> void:
 		hat.scale = Vector3.ONE * 0.74
 		hat.position = Vector3(0, -0.055, 0)
 		anime.face.visible = false
+	elif _d.get("hat", "") == "tiara":      # 壓低一點、收窄，貼著頭髮
+		hat.scale = Vector3(0.5, 0.56, 0.56)
+		hat.position = Vector3(0, -0.022, 0)
 	elif _d.get("hat", "") == "glasses":
 		hat.scale = Vector3.ONE * 0.55
 		hat.position = Vector3(0, -0.037, 0.012)

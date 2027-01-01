@@ -44,11 +44,11 @@
  "grind": {
   "seconds": 10.0,
   "target": 20.0,
-  "band": 3.5,
-  "band_wide": 5.5,
-  "drift": 34.0,
+  "band": 6.0,
+  "band_wide": 9.0,
+  "drift": 50.0,
   "control": 95.0,
-  "damping": 3.0
+  "damping": 5.5
  },
  "day": {
   "start": 360,

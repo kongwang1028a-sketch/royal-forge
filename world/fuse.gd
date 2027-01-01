@@ -83,11 +83,20 @@ static func _bake(nodes: Array, list: Array) -> ArrayMesh:
 
 
 func _ready() -> void:
-	RenderingServer.instance_attach_skeleton(get_instance(), skel)
-	pose()
+	_attach()
+
+
+## MeshInstance3D 每次進入場景都會把骨架設回自己的（空的），所以打鐵後回到店裡要重新接上
+func _attach() -> void:
+	if is_inside_tree():
+		RenderingServer.instance_attach_skeleton(get_instance(), skel)
+		pose()
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_ENTER_TREE and skel.is_valid():
+		_attach()
+		_attach.call_deferred()
 	if what == NOTIFICATION_PREDELETE and skel.is_valid():
 		RenderingServer.free_rid(skel)
 
