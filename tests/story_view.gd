@@ -23,6 +23,8 @@ func talk(who: String, text: String, n: String) -> void:
 func _ready() -> void:
 	out = OS.get_cmdline_user_args()[0]
 	if not Settings.touch: Settings.values["quality"] = OS.get_environment("QUALITY") if OS.has_environment("QUALITY") else "high"
+	if OS.has_environment("OLD"):      # 外觀開關全關，確認舊版畫面還能用
+		for k: Array in Plus.LOOKS: Settings.values["f_" + k[0]] = false
 	Settings._apply()
 	RenderingServer.render_loop_enabled = false
 	m = Main.new()
@@ -37,6 +39,21 @@ func _ready() -> void:
 	Game.st["party"] = ["kai", "ada", "noa", "baro", "mila"]
 	m.go("shop", "door", true)
 	for i: int in 60: await get_tree().process_frame
+	if OS.has_environment("STAGES"):      # STAGES=town:0:3,field:5:2 只拍這些場景
+		for e: String in OS.get_environment("STAGES").split(","):
+			var p: PackedStringArray = e.split(":")
+			Game.st["minutes"] = 780.0
+			Game.st["companion"] = "ada"
+			Game.st["companion2"] = "noa"
+			m.go(p[0], "", true)
+			for i: int in 3: await get_tree().process_frame
+			m.stage.player.position = Vector3(float(p[1]), 0, float(p[2]))
+			for i: int in 110:
+				if is_instance_valid(m.stage): m.stage.player.mercy = 9.0
+				await get_tree().process_frame
+			await snap(p[0])
+		get_tree().quit()
+		return
 	for w: Array in [] if OS.has_environment("SHORT") else [["莉恩", "爺爺，今天的爐火很聽話。"], ["凱爾", "那把劍，可以再讓我看一眼嗎？"], ["米菈", "願火照著妳。"]]:
 		await talk(w[0], w[1], "talk_" + w[0])
 	m.hud.show_line("莉恩", "……")

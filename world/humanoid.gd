@@ -28,6 +28,7 @@ var trail: BladeTrail
 var parts: Array[MeshInstance3D] = []      # 關節上的零件，實際畫的是 fuse
 var fuse: Fuse
 var fine: bool = false
+var anime: Anime      # 有日系模型時，身體由它畫，這裡的零件只剩裝備
 var rigs: Array[ClothRig] = []      # 會飄動的布料與頭髮
 var owed: float = 0.0
 var _yaw: float = 0.0
@@ -38,6 +39,7 @@ var _beat: int = randi() % 2
 var _d: Dictionary
 var _key: String
 var _blink: float = 2.0
+var _an: bool = false
 static var _cache: Dictionary = {}
 
 const LEG: float = 1.13        # 腿拉長的比例
@@ -50,11 +52,15 @@ static func create(d: Dictionary, fine: bool = false) -> Humanoid:
 	Sculpt.tol = 0.0 if fine else 0.006
 	h._d = d
 	h.fine = fine
-	h._key = ("fine" if fine else "") + JSON.stringify(d)
+	h._an = Anime.has(d)
+	h._key = ("anime" if h._an else "") + ("fine" if fine else "") + JSON.stringify(d)
 	h.t = randf() * 6.0
 	h._build()
 	Sculpt.tol = 0.0
 	var w: float = float(d.get("scale", 1.0))
+	if h.anime:
+		for m: MeshInstance3D in h.parts.duplicate():      # 沒有裝備的部位不必畫
+			if (m.get_meta("surfs") as Array).is_empty(): h.parts.erase(m)
 	h.fuse = Fuse.make(h, h.parts, h._key, AABB(Vector3(-1.3, -0.4, -1.3) * w, Vector3(2.6, 2.8, 2.6) * w))
 	Kit.blob(h, 0.36)
 	return h
@@ -105,6 +111,9 @@ func _build() -> void:
 	var wide: float = float(_d.get("wide", 1.0))
 	body = _node(self, Vector3.ZERO)
 	body.scale = Vector3.ONE * float(_d.get("scale", 1.0))
+	if _an:
+		_build_anime()
+		return
 	torso = _node(body, Vector3(0, HIP, 0))
 	head = _node(torso, Vector3(0, 0.485, 0))
 	head.scale = Vector3.ONE * (1.0 if _d.get("outfit", "") == "kid" else 0.93)
@@ -135,6 +144,176 @@ func _build() -> void:
 	_put_rig(torso, "cloth", _garment)
 	if _d.get("outfit", "") != "wraith" and _d.get("helm", "") != "full" or _d.has("plume"):
 		_put_rig(head, "hair", _loose_hair)
+
+
+## 關節放在模型骨頭的位置，裝備就會貼合
+func _build_anime() -> void:
+	anime = Anime.make(self, _d["model"])
+	body.add_child(anime)
+	body.scale = Vector3.ONE * float(_d.get("scale", 1.0)) * (0.9 if _d.get("male", false) else 0.95)
+	var hip: Vector3 = anime.at("Hips")
+	torso = _node(body, hip)
+	head = _node(torso, anime.at("Head") - hip)
+	for s: float in [-1.0, 1.0]:
+		var k: String = "L_" if s > 0 else "R_"
+		var leg: Node3D = _node(body, anime.at(k + "UpperLeg"))
+		var shin: Node3D = _node(leg, Vector3(0, anime.at(k + "LowerLeg").y - anime.at(k + "UpperLeg").y, 0))
+		var arm: Node3D = _node(torso, anime.at(k + "UpperArm") - hip)
+		var fore: Node3D = _node(arm, Vector3(0, -absf(anime.at(k + "LowerArm").x - anime.at(k + "UpperArm").x), 0))
+		_put(arm, "arm%d" % s, _gear_arm.bind(s))
+		_put(fore, "fore%d" % s, _gear_fore.bind(s))
+		_put(shin, "shin", _gear_shin)
+		if s < 0:
+			leg_l = leg; shin_l = shin; arm_l = arm; fore_l = fore
+		else:
+			leg_r = leg; shin_r = shin; arm_r = arm; fore_r = fore
+	hand = _node(fore_r, Vector3(0, -absf(anime.at("L_Hand").x - anime.at("L_LowerArm").x) - 0.075, 0.012))
+	_put(torso, "torso", _gear_torso)
+	var hat: Node3D = _node(head, Vector3.ZERO)
+	_put(head, "beard", _gear_beard)
+	_put(hat, "hat", _helm if _d.get("helm", "") == "full" else _headgear)
+	hat.scale = Vector3.ONE * 0.6      # 帽子原本是照大頭做的
+	hat.position = Vector3(0, 0, -0.006)
+	if _d.get("helm", "") == "full":      # 全罩頭盔，臉不必畫
+		hat.scale = Vector3.ONE * 0.74
+		hat.position = Vector3(0, -0.055, 0)
+		anime.face.visible = false
+	elif _d.get("hat", "") == "glasses":
+		hat.scale = Vector3.ONE * 0.55
+		hat.position = Vector3(0, -0.037, 0.012)
+	if _d.has("cape"):
+		_put_rig(torso, "cape", _cape)
+	_put_rig(torso, "cloth", _gear_cloth)
+
+
+func _gear_arm(s: Sculpt, side: float) -> void:
+	if _d.get("outfit", "") in ["knight", "guard", "king"]:
+		s.kind = Sculpt.METAL
+		var m: Color = _c("metal", "#a9b4c6")
+		for i: int in 3:
+			s.ball(Vector3(0.012 * side, 0.02 - i * 0.045, 0), Vector3(0.088 - i * 0.007, 0.05, 0.09 - i * 0.007), m.darkened(i * 0.07), Vector3(0, 0, -16 * side), 1.0, 18)
+		s.loft([Vector3(-0.05 * side, 0.052, 0.06), Vector3(0.02 * side, 0.076, 0.0), Vector3(-0.05 * side, 0.052, -0.06)], [0.009, 0.011, 0.009], _c("trim", "#d8b25a"), 8)
+		if _d.has("spikes"):
+			s.spike(Vector3(0.07 * side, 0.05, 0), Vector3(0.2 * side, 0.18, 0), 0.034, m)
+	elif _d.get("outfit", "") == "fighter":
+		s.kind = Sculpt.HAIR
+		var c: Color = _c("trim", "#7a6248")
+		for i: int in 16:
+			var a: float = i * 2.4
+			var r: float = 0.4 + 0.6 * i / 16.0
+			var b: Vector3 = Vector3(0.01 * side + 0.085 * r * cos(a), 0.085 - 0.05 * r, 0.09 * r * sin(a))
+			s.lock(b, b + Vector3(0.05 * r * cos(a), -0.005, 0.05 * r * sin(a)), b + Vector3(0.05 * r * cos(a), -0.08, 0.05 * r * sin(a)), 0.036, 0.022, c.lightened(0.05 * (i % 3)), c.lightened(0.25), 7, 0.3, 6)
+
+
+func _gear_fore(s: Sculpt, _side: float) -> void:
+	var len_: float = fore_len()
+	if _d.get("outfit", "") in ["knight", "guard", "king"]:
+		var m: Color = _c("metal", "#a9b4c6")
+		s.kind = Sculpt.METAL
+		s.loft([Vector3(0, 0.01, 0), Vector3(0, -0.03, 0), Vector3(0, -len_ + 0.03, 0)], [0.056, 0.061, 0.046], m, 16)
+		s.loft([Vector3(0, -len_ + 0.055, 0), Vector3(0, -len_ + 0.04, 0), Vector3(0, -len_ + 0.02, 0)], [0.05, 0.057, 0.052], _c("trim", "#d8b25a"), 16)
+	elif _d.has("glove") and not _d.get("outfit", "") in ["noble", "robe"]:      # 皮革護腕
+		s.kind = Sculpt.LEATHER
+		var g: Color = _c("glove", "#6a4630")
+		var w: float = 0.052 if _d.get("male", false) else 0.045
+		s.loft([Vector3(0, -len_ + 0.11, 0), Vector3(0, -len_ + 0.1, 0), Vector3(0, -len_ + 0.01, 0), Vector3(0, -len_ - 0.01, 0)], [w, w * 1.1, w * 0.84, w * 0.7], g, 16)
+		s.loft([Vector3(0, -len_ + 0.112, 0), Vector3(0, -len_ + 0.1, 0), Vector3(0, -len_ + 0.086, 0)], [w * 1.03, w * 1.17, w * 1.06], g.lightened(0.2), 16)
+
+
+func fore_len() -> float:
+	return absf(anime.at("L_Hand").x - anime.at("L_LowerArm").x)
+
+
+func _gear_shin(s: Sculpt) -> void:
+	if not _d.get("male", false) or _d.get("outfit", "") == "kid":
+		return
+	var armor: bool = _d.get("armor", false)      # 男性角色原本是長褲，加上靴筒
+	var c: Color = _c("metal", "#a9b4c6") if armor else _c("boot", "#4a3226")
+	s.kind = Sculpt.METAL if armor else Sculpt.LEATHER
+	s.loft([Vector3(0, -0.1, 0.0), Vector3(0, -0.115, 0.0), Vector3(0, -0.25, -0.006), Vector3(0, -0.38, 0.0), Vector3(0, -0.43, 0.006)], [Vector2(0.06, 0.064), Vector2(0.064, 0.069), Vector2(0.061, 0.067), Vector2(0.047, 0.054), Vector2(0.05, 0.062)], c, 16)
+	s.loft([Vector3(0, -0.09, 0), Vector3(0, -0.108, 0), Vector3(0, -0.135, 0)], [Vector2(0.063, 0.067), Vector2(0.069, 0.074), Vector2(0.065, 0.07)], _c("trim", "#d8b25a") if armor else c.lightened(0.16), 16)
+
+
+func _gear_torso(s: Sculpt) -> void:
+	var trim: Color = _c("trim", "#d8b25a")
+	var top: Color = _c("top", "#888888")
+	match String(_d.get("outfit", "")):
+		"smith":      # 領巾與工具腰帶
+			s.kind = Sculpt.CLOTH
+			s.loft([Vector3(0, 0.395, 0.0), Vector3(0, 0.418, 0.002), Vector3(0, 0.445, 0.0)], [Vector2(0.07, 0.066), Vector2(0.075, 0.072), Vector2(0.05, 0.05)], trim, 18)
+			s.ball(Vector3(0, 0.405, 0.074), Vector3(0.022, 0.02, 0.016), trim.darkened(0.08))
+			for x: float in [-1.0, 1.0]:
+				s.lock(Vector3(0.006 * x, 0.4, 0.076), Vector3(0.03 * x, 0.36, 0.115), Vector3(0.042 * x, 0.29, 0.112), 0.024, 0.008, trim, trim.lightened(0.08), 8, 0.5)
+			_slim_belt(s, 0.1, Color("#4a2e20"), 0.108, 0.088)
+		"knight", "guard", "king":
+			var m: Color = _c("metal", "#a9b4c6")
+			s.kind = Sculpt.METAL
+			s.loft([Vector3(0, 0.1, 0.0), Vector3(0, 0.17, 0.004), Vector3(0, 0.27, 0.012), Vector3(0, 0.345, 0.004), Vector3(0, 0.395, -0.004)],
+				[Vector2(0.152, 0.116), Vector2(0.155, 0.122), Vector2(0.176, 0.14), Vector2(0.158, 0.122), Vector2(0.092, 0.084)], [m.darkened(0.1), m, m.lightened(0.08), m, m], 22)
+			s.loft([Vector3(0, 0.385, -0.002), Vector3(0, 0.44, 0.002)], [Vector2(0.094, 0.088), Vector2(0.078, 0.076)], trim, 16, false, false)
+			s.lock(Vector3(0, 0.37, 0.118), Vector3(0, 0.27, 0.168), Vector3(0, 0.13, 0.134), 0.013, 0.01, trim)
+			_slim_belt(s, 0.08, Color("#4a3326"), 0.158, 0.124)
+		"hunter":
+			_slim_belt(s, 0.08, Color("#5a3a26"), 0.118 if not _d.get("male", false) else 0.168, 0.1 if not _d.get("male", false) else 0.14)
+			s.kind = Sculpt.LEATHER      # 箭袋與背帶
+			s.loft([Vector3(-0.14, 0.38, -0.1), Vector3(0.1, 0.06, -0.15)], [0.045, 0.04], Color("#6a4226"), 14)
+			for i: int in 5:
+				var o: Vector3 = Vector3(-0.155 - 0.012 * (i % 3), 0.4 + 0.012 * i, -0.1 + 0.02 * (i - 2))
+				s.loft([o, o + Vector3(-0.055, 0.085, 0.012)], [0.009, 0.009], Color("#d8c8a0"), 6)
+				s.ball(o + Vector3(-0.055, 0.085, 0.012), Vector3(0.012, 0.022, 0.012), trim if i % 2 == 0 else Color("#efe6d0"))
+			_strap(s, Vector2(-0.12, 0.39), Vector2(0.11, 0.1), 0.015, Color("#5a3a26"), -0.006, 0.8 if _d.get("male", false) else 0.66)
+		"coat", "messenger", "noble", "fighter", "kid":
+			if _d.get("outfit", "") == "fighter":
+				_slim_belt(s, 0.06, Color("#4a3020"), 0.175 * float(_d.get("wide", 1.0)), 0.145 * float(_d.get("wide", 1.0)))
+			elif _d.get("male", false):
+				_slim_belt(s, 0.08, Color("#4a3020"), 0.166, 0.138)
+			if _d.get("outfit", "") in ["coat", "messenger"]:      # 斜背包
+				_strap(s, Vector2(0.11, 0.38), Vector2(-0.13, 0.05), 0.014, Color("#6a4226"), 0.0, 0.9)
+				s.kind = Sculpt.LEATHER
+				s.rbox(Vector3(-0.2, -0.05, 0.03), Vector3(0.07, 0.15, 0.17), Color("#7a4c2c"), Vector3(0, 0, -6), 0.02)
+				s.rbox(Vector3(-0.238, -0.01, 0.03), Vector3(0.014, 0.085, 0.175), Color("#64391f"), Vector3(0, 0, -6), 0.006)
+			if _d.get("outfit", "") == "noble" and _d.get("male", false):
+				s.kind = Sculpt.METAL
+				for i: int in 3: s.ball(Vector3(0, 0.15 + i * 0.06, 0.118), Vector3(0.011, 0.011, 0.008), trim)
+
+
+func _slim_belt(s: Sculpt, y: float, c: Color, rx: float, rz: float) -> void:
+	s.kind = Sculpt.LEATHER
+	s.loft([Vector3(0, y - 0.024, 0), Vector3(0, y - 0.018, 0), Vector3(0, y + 0.018, 0), Vector3(0, y + 0.024, 0)], [Vector2(rx - 0.006, rz - 0.006), Vector2(rx, rz), Vector2(rx, rz), Vector2(rx - 0.006, rz - 0.006)], c, 22)
+	s.kind = Sculpt.METAL
+	s.rbox(Vector3(0, y, rz + 0.004), Vector3(0.05, 0.044, 0.014), Color("#e2bd62"), Vector3.ZERO, 0.005)
+	s.rbox(Vector3(0, y, rz + 0.01), Vector3(0.028, 0.022, 0.012), c.darkened(0.2), Vector3.ZERO, 0.003)
+	s.kind = Sculpt.CLOTH
+
+
+func _gear_beard(s: Sculpt) -> void:
+	if _d.get("beard", false):
+		s.kind = Sculpt.HAIR
+		var c: Color = _c("hair", "#553322")
+		for t2: int in 2:
+			for i: int in 7:
+				var x: float = (i - 3) / 3.0
+				var a: Vector3 = Vector3(0.066 * x, 0.035 + 0.02 * absf(x) + 0.006 * t2, 0.085 - 0.045 * x * x + 0.006 * t2)
+				s.lock(a, a + Vector3(0.012 * x, -0.03, 0.026), Vector3(0.05 * x, -0.055 - 0.05 * (1.0 - absf(x)) + 0.03 * t2, 0.1 - 0.05 * x * x), 0.024, 0.015, c, c.lightened(0.12), 7, 0.4, 7)
+
+
+func _gear_cloth(d: ClothRig.Def) -> void:
+	var trim: Color = _c("trim", "#d8b25a")
+	var top: Color = _c("top", "#888888")
+	var w: float = float(_d.get("wide", 1.0))
+	d.s.kind = Sculpt.CLOTH
+	match String(_d.get("outfit", "")):
+		"knight", "guard": _plates(d, trim, 0.98)
+		"king":
+			_plates(d, trim, 1.05)
+			_cloth(d, [[0.08, 0.17, 0.145], [-0.1, 0.22, 0.2], [-0.6, 0.32, 0.3]], _c("metal", "#2b2230").lightened(0.08), 0.8, 12, 0.05, trim, 9, 4, Vector2(0.16, 0.04))
+		"coat": _cloth(d, [[0.07, 0.172, 0.15], [-0.1, 0.212, 0.2], [-0.5, 0.272, 0.262]], top, 0.87, 11, 0.05, trim, 9, 4, Vector2(0.18, 0.05))
+		"noble":
+			if _d.get("male", false): _cloth(d, [[0.07, 0.17, 0.148], [-0.1, 0.21, 0.198], [-0.42, 0.26, 0.25]], top, 0.85, 11, 0.05, trim, 9, 4, Vector2(0.18, 0.05))
+		"messenger": _cloth(d, [[0.07, 0.17, 0.148], [-0.05, 0.202, 0.19], [-0.3, 0.245, 0.236]], top, 0.88, 11, 0.045, trim, 9, 3, Vector2(0.24, 0.08))
+		"fighter": _cloth(d, [[0.05, 0.172 * w, 0.142 * w], [-0.06, 0.198 * w, 0.17 * w], [-0.24, 0.225 * w, 0.195 * w]], trim.darkened(0.1), 1.0, 13, 0.1, null, 10, 3, Vector2(0.26, 0.1))
+		"hunter":
+			if _d.get("male", false): _cloth(d, [[0.06, 0.17, 0.148], [-0.05, 0.2, 0.186], [-0.24, 0.235, 0.224]], top.darkened(0.15), 0.9, 11, 0.045, trim, 9, 3, Vector2(0.24, 0.09))
 
 
 # ---- 四肢 ----
@@ -1197,6 +1376,8 @@ func hold(recipe: String) -> void:
 
 func set_flash(on: bool) -> void:
 	fuse.material_overlay = Sculpt.flash_mat() if on else null
+	if anime:
+		for m: MeshInstance3D in anime.meshes: m.material_overlay = fuse.material_overlay
 
 
 func animate(dt: float, speed: float = 1.0) -> void:
@@ -1350,10 +1531,11 @@ func animate(dt: float, speed: float = 1.0) -> void:
 		bob = 0.1 + 0.05 * sin(t * 3.0)
 	if not mode in ["roll", "dead", "kneel"] and not (heavy and mode in ["windup", "swing"]):
 		body.position.y = bob
+	var rim: float = 0.27 if anime and not _d.get("male", false) else 0.14      # 裙子比較寬，手要張開一點
 	arm_l.rotation.x = lerp_angle(arm_l.rotation.x, al, k)
 	arm_r.rotation.x = lerpf(arm_r.rotation.x, ar, k)
-	arm_l.rotation.z = lerpf(arm_l.rotation.z, -0.14, k)
-	arm_r.rotation.z = lerpf(arm_r.rotation.z, az, k)
+	arm_l.rotation.z = lerpf(arm_l.rotation.z, -rim, k)
+	arm_r.rotation.z = lerpf(arm_r.rotation.z, maxf(az, rim) if az > 0.0 else az, k)
 	fore_l.rotation.x = lerpf(fore_l.rotation.x, el, k)
 	fore_r.rotation.x = lerpf(fore_r.rotation.x, er, k)
 	leg_l.rotation.x = lerpf(leg_l.rotation.x, ll, k)
@@ -1382,6 +1564,13 @@ func animate(dt: float, speed: float = 1.0) -> void:
 		var shut: bool = _blink < 0.0 or mode in ["hurt", "dead", "drink"]
 		eyes.visible = not shut
 		lids.visible = shut
+	if anime:
+		_blink -= dt
+		if _blink < -0.12:
+			_blink = randf_range(1.8, 4.5)
+		var close: bool = _blink < 0.0 or mode in ["hurt", "dead", "drink"]
+		anime.emote(1.0 if close else 0.0, 0.35 + 0.35 * sin(t * 14.0) if mode == "talk" else 0.0, 0.0 if _d.get("stern", false) else 0.18)
+		anime.pose(dt)
 	fuse.pose()
 
 ## 揮擊時的刀光
@@ -1424,7 +1613,7 @@ func _simulate(dt: float) -> void:
 	for s: Array in [[leg_l, shin_l], [leg_r, shin_r]]:
 		var knee: Vector3 = (s[1] as Node3D).global_position
 		legs.append([(s[0] as Node3D).global_position, knee, 0.108 * sc])
-		legs.append([knee, (s[1] as Node3D).global_transform * Vector3(0, -0.25, 0.01), 0.096 * sc])
+		legs.append([knee, (s[1] as Node3D).global_transform * Vector3(0, -0.4 if anime else -0.25, 0.01), 0.096 * sc])
 	for r: ClothRig in rigs:
 		var solids: Array = legs
 		if r.get_parent() == head:

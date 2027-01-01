@@ -56,6 +56,7 @@ static func set_outline(on: bool) -> void:
 	body_mat().set_shader_parameter("fine", 1.0 if on else 0.0)
 	for a: Array in _outlined:
 		(a[0] as Material).next_pass = a[1] if on else null
+	Anime.set_outline(on)
 
 
 static func _toon_vertex() -> StandardMaterial3D:

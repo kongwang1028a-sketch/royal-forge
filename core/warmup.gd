@@ -6,7 +6,7 @@ extends RefCounted
 ## 引擎會把沒人在用的材質連同編譯結果一起丟掉，特效下次出現就得重新編譯、畫面頓住。
 ## 所以每一種都留一份在這裡，直到遊戲結束。
 static var _alive: Array = []
-const SHADERS: Array = [preload("res://world/pbr.gdshader"), preload("res://world/figure.gdshader"), preload("res://world/shaft.gdshader"), preload("res://world/water.gdshader"), preload("res://world/mist.gdshader"), preload("res://ui/screen.gdshader"), preload("res://ui/dof.gdshader")]
+const SHADERS: Array = [preload("res://world/anime.gdshader"), preload("res://world/anime_line.gdshader"), preload("res://world/foliage.gdshader"), preload("res://world/ground.gdshader"), preload("res://world/pbr.gdshader"), preload("res://world/figure.gdshader"), preload("res://world/shaft.gdshader"), preload("res://world/water.gdshader"), preload("res://world/mist.gdshader"), preload("res://ui/screen.gdshader"), preload("res://ui/dof.gdshader")]
 
 
 static func _hold(root: Node) -> void:

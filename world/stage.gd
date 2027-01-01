@@ -176,8 +176,13 @@ func _build() -> void:
 	var ground: Color = Color(data["ground"])
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = int(data.get("seed", 1))
-	Kit.add(self, Kit.box(half.x * 2 + 30, 0.2, half.y * 2 + 30), Kit.mat(ground.darkened(0.12)), Vector3(0, -0.12, 0), Vector3.ZERO, false)
-	for i: int in (0 if id == "town" else int(half.x * half.y / 6.0)):
+	var green: bool = Plus.on("green") and not data.get("indoor", false)
+	var tr: String = data.get("tree", "none")
+	var floor_: MeshInstance3D = Kit.add(self, Kit.box(half.x * 2 + 30, 0.2, half.y * 2 + 30), Kit.mat(ground.darkened(0.12)), Vector3(0, -0.12 if not green else -0.1, 0), Vector3.ZERO, false)
+	if green:
+		var dirt: Color = ground.lerp({"oak": Color("#c2a878"), "swamp": Color("#7c7452"), "snowpine": Color("#a9bccb"), "dead": Color("#6e564c")}.get(tr, ground), 0.65)
+		floor_.material_override = Foliage.ground(ground, dirt, tr != "none" and not data.has("ring"), {"oak": 1.0, "swamp": 0.8, "snowpine": 0.3, "dead": 0.5}.get(tr, 0.2))
+	for i: int in (0 if id == "town" or green else int(half.x * half.y / 6.0)):
 		var g: Color = ground.lightened(0.03 * rng.randi_range(0, 1)) if rng.randf() < 0.55 else ground.darkened(0.03 * rng.randi_range(1, 2))
 		var gp: Vector3 = Vector3(rng.randf_range(-half.x, half.x), -0.014 + rng.randf() * 0.006, rng.randf_range(-half.y, half.y))
 		var yaw: float = rng.randf_range(0, 90)
@@ -387,13 +392,15 @@ func _wild(rng: RandomNumberGenerator) -> void:
 			if keep.all(func(v: Vector3) -> bool: return Vector2(p.x - v.x, p.z - v.y).length() > v.z) and absf(p.z) > 2.2 and absf(p.z) < half.y - 1.0:
 				trees.append(Scenery.tree(self, p, [0.95, 0.75, 1.1][(i + j) % 3], tree))
 				circles.append(Vector3(p.x, p.z, 0.45))
-	if tree != "none" and not data.has("ring"):      # 踩出來的小路
+	var green: bool = Plus.on("green")
+	if tree != "none" and not data.has("ring") and not green:      # 踩出來的小路
 		for i: int in int(half.x * 1.1):
 			var px: float = -half.x + i * 1.85
 			Scenery.patch(self, Vector3(px, -0.006, 0.45 * sin(px * 0.35)), Vector2(1.7, 0.95 + 0.12 * sin(i * 2.0)), Color(data["ground"]).lerp({"oak": Color("#c2a878"), "swamp": Color("#7c7452"), "snowpine": Color("#a9bccb"), "dead": Color("#6e564c")}[tree], 0.6), 0.0)
-	for i: int in int(half.x * half.y / 4.5):
+	for i: int in int(half.x * half.y / (1.6 if green and Settings.level() > 0 else 3.0 if green else 4.5)):
 		var p: Vector3 = Vector3(rng.randf_range(-half.x, half.x), 0, rng.randf_range(-half.y, half.y))
 		var c: Color = {"oak": Color("#86b058"), "swamp": Color("#7f9a4a"), "snowpine": Color("#9fb8b4"), "dead": Color("#8a6250")}.get(tree, rock)
+		if green: c = Color(data["ground"]).lerp(c, 0.45).lightened(0.12)
 		var kind: String = {"oak": ["grass", "grass", "flower", "grass", "pebble"], "swamp": ["grass", "shroom", "grass", "shroom", "pebble"], "snowpine": ["grass", "pebble", "pebble"], "dead": ["grass", "pebble"]}.get(tree, ["pebble"])[i % {"oak": 5, "swamp": 5, "snowpine": 3, "dead": 2}.get(tree, 1)]
 		if tree != "none" and absf(p.z) < 1.2 and not data.has("ring"):
 			continue
@@ -1188,7 +1195,7 @@ func _cam(k: float) -> void:
 		look = look.lerp(boss.position + Vector3(0, 1.0 if reveal > 0.0 else 0.0, 0), 0.9 if reveal > 0.0 else 0.42)
 		off *= 0.85 if reveal > 0.0 else 1.25
 	elif Settings.values["near"] and focus == Vector3.INF:
-		off = Vector3(0, 8.4, 8.9)
+		off = Vector3(0, 7.7, 8.2)
 	if focus != Vector3.INF:
 		look = focus + Vector3(0, 0.9, 0)
 		off *= 0.62

@@ -46,8 +46,9 @@ static func _shoot(host: Node, key: String, look: Dictionary, ready_cb: Callable
 	var cam: Camera3D = Camera3D.new()
 	cam.fov = 30.4
 	v.add_child(cam)
-	var at: Vector3 = h.head.global_position + Vector3(0, -0.13 * s, 0)
-	cam.position = at + Vector3(0, 0.1, 2.4 * s)
+	var near: float = 1.95 if h.anime else 2.4      # 日系模型的頭比較小，靠近一點拍
+	var at: Vector3 = h.head.global_position + Vector3(0, (-0.17 if h.anime else -0.13) * s, 0)
+	cam.position = at + Vector3(0, 0.1, near * s)
 	cam.look_at(at)
 	cam.current = true
 	for i: int in 8:      # 讓頭髮和布料先垂好

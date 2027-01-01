@@ -60,6 +60,11 @@ static func tree(p: Node3D, pos: Vector3, s: float, kind: String) -> Node3D:
 	var yaw: float = pos.x * 3.1
 	_place(p, _shape("trunk_%s_%d" % [kind, v], _trunk.bind(kind, v)), pos, yaw, Vector3.ONE * s)
 	Kit.blob(p, 1.15 * s, pos)
+	if Plus.on("green") and kind != "dead":
+		var c: MeshInstance3D = _place(p, Foliage.crown(kind, v), pos, yaw, Vector3.ONE * s, false)
+		# 影子用實心的簡單樹冠算，比一片片葉子省很多
+		_place(c, _shape("crown_%s_%d" % [kind, v], _crown.bind(kind, v)), Vector3.ZERO).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		return c
 	return _place(p, _shape("crown_%s_%d" % [kind, v], _crown.bind(kind, v)), pos, yaw, Vector3.ONE * s)
 
 
@@ -164,6 +169,9 @@ static func patch(p: Node3D, pos: Vector3, size: Vector2, c: Color, yaw: float) 
 
 ## 草叢、花、小菇、碎石
 static func tuft(p: Node3D, pos: Vector3, kind: String, c: Color, v: int) -> void:
+	if Plus.on("green") and kind in ["grass", "flower"]:
+		_place(p, Foliage.tuft(kind, c, v), pos, v * 1.3, Vector3.ONE * 1.35, false)
+		return
 	_place(p, _shape("tuft_%s_%d_%s" % [kind, v % 4, c.to_html()], func(q: Sculpt) -> void:
 		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 		rng.seed = v % 4 + 3

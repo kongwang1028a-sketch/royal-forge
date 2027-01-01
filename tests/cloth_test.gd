@@ -38,7 +38,7 @@ func _ready() -> void:
 						var m: Vector3 = r.p[k] - a - ab * clampf((r.p[k] - a).dot(ab) / ab.length_squared(), 0, 1)
 						if m.length() < 0.085 * h.body.scale.x: inside += 1
 		print("%s 質點 %d　最大位移 %.2f　插入腿 %.1f%%　每幀 %.0f µs" % [id, h.rigs.reduce(func(x: int, r: ClothRig) -> int: return x + r.p.size(), 0), worst, 100.0 * inside / maxi(total, 1), us / float(n)])
-		if total + int(worst * 1000) == 0 or worst > 1.8 or inside > total * 0.05: bad += 1
+		if (total + int(worst * 1000) == 0 and not (h.anime and h.rigs.is_empty())) or worst > 1.8 or inside > total * 0.05: bad += 1
 		h.free()
 	print("不合格 %d" % bad)
 	get_tree().quit(bad)

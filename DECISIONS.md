@@ -94,3 +94,12 @@
 - 配角的布料隔格計算；水面倒影隔格更新。
 - 效能測試：網址加 `?bench=1` 會自動巡過各場景並印出每格時間。
 - 參考的公開技能（只取方法，沒有使用其程式或素材）：codepawl/creator-generalist、droppedoutofcontext/claude-3d-character-skill、remi-kailli/blender-procedural-animation-skill，皆為 MIT。
+
+## 1.5 版：日系角色模型與手繪花草
+- 人物改用 VRoid 官方 CC0 範例角色改造（`tools/people/build.py`＋`recipes.py`，來源 .vrm 不放進倉庫）。程式會檢查每個檔案內的授權是 CC0 才組裝；AvatarSample A／B／C 不是 CC0，沒有使用。
+- `world/anime.gd`：動作仍由 `Humanoid` 的關節節點決定，每格抄到模型骨架；裙襬跟著大腿，髮束用一個共用彈簧。鎧甲、披風、帽子、腰帶仍是程式產生，貼在同一組關節上（`_gear_*`）。
+- 外觀設定多了 `"model"`，對應 `assets/people/<名稱>.glb`。沒有 `model` 或關掉 `f_anime` 就是 1.4 的人物。
+- `world/foliage.gd`：樹葉、草用貼圖卡片；樹影用看不見的實心樹冠計算，否則高畫質會慢一倍。開關 `f_green`。
+- 重新組裝模型後，貼圖的 .import 要維持有損壓縮與 mipmap（已在倉庫內）。
+- 鏡頭（拉近模式）再靠近約 8%。
+- 自己電腦的測試（純軟體繪圖）各場景每格時間都不高於 1.4，遊戲檔由 6.7 MB 增為約 18 MB。

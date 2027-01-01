@@ -101,14 +101,14 @@ func _build() -> void:
 			var el: String = {"mosskin": "moss", "frostling": "ice", "emberling": "fire"}[id]
 			human = Humanoid.create({"outfit": "wraith", "element": el, "top": hex, "sleeve": hex, "bottom": hex, "glove": "#" + c.darkened(0.45).to_html(false), "boot": hex, "skin": "#" + c.darkened(0.5).to_html(false), "eye": "#" + eye.to_html(false), "trim": {"moss": "#d8f07a", "ice": "#bfeaff", "fire": "#ffd25a"}[el], "scale": 1.02})
 		"knight":
-			var d: Dictionary = {"outfit": "knight", "armor": true, "male": true, "helm": "full", "metal": hex, "top": hex, "bottom": "#2a2430", "glove": "#2f2a34", "boot": "#2f2a34", "trim": "#a8844a", "cape": "#6e2430", "plume": "#a8303a", "eye": "#" + eye.to_html(false), "scale": s, "wide": 1.08}
+			var d: Dictionary = {"model": "glen", "outfit": "knight", "armor": true, "male": true, "helm": "full", "metal": hex, "top": hex, "bottom": "#2a2430", "glove": "#2f2a34", "boot": "#2f2a34", "trim": "#a8844a", "cape": "#6e2430", "plume": "#a8303a", "eye": "#" + eye.to_html(false), "scale": s, "wide": 1.08}
 			if boss:
 				d.merge({"spikes": true, "cape": "#4a1626", "trim": "#d0a050", "cape_len": 0.92, "wide": 1.18}, true)
 			else:
 				d.erase("cape")
 			human = Humanoid.create(d)
 		"king":
-			human = Humanoid.create({"outfit": "king", "armor": true, "male": true, "metal": "#3a2f44", "top": "#3a2f44", "bottom": "#241c2c", "glove": "#2a2030", "boot": "#2a2030", "skin": "#e2c6c4", "hair": "#e8e4f0", "style": "long", "hair_len": 0.72, "eye": "#d83a4a", "hat": "horns", "beard": true, "stern": true, "trim": "#d0a050", "cape": "#8a1f3c", "cape_len": 0.95, "scale": s, "wide": 1.14})
+			human = Humanoid.create({"model": "king", "outfit": "king", "armor": true, "male": true, "metal": "#3a2f44", "top": "#3a2f44", "bottom": "#241c2c", "glove": "#2a2030", "boot": "#2a2030", "skin": "#e2c6c4", "hair": "#e8e4f0", "style": "long", "hair_len": 0.72, "eye": "#d83a4a", "hat": "horns", "beard": true, "stern": true, "trim": "#d0a050", "cape": "#8a1f3c", "cape_len": 0.95, "scale": s, "wide": 1.14})
 		_:
 			MonsterModel.build(self, c, eye)
 			Kit.blob(self, radius * 1.15)
