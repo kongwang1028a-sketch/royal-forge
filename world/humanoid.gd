@@ -1368,13 +1368,13 @@ func _wraith_hood(s: Sculpt, c: Color) -> void:
 
 
 # ---- 武器與動作 ----
-func hold(recipe: String) -> void:
+func hold(recipe: String, w: Dictionary = {}) -> void:
 	if held:
 		held.queue_free()
 		held = null
 	if recipe != "":
-		held = Kit.weapon(recipe)
-		held.set_meta("len", {"dagger": 0.62, "sword": 0.95, "spear": 1.6, "axe": 0.95, "pickaxe": 0.95, "hammer": 1.1}.get(recipe, 1.0))
+		held = Kit.weapon(recipe, w)
+		held.set_meta("len", {"dagger": 0.62, "sword": 0.95, "spear": 1.6, "axe": 0.95, "pickaxe": 0.95, "hammer": 1.1}.get(recipe, 1.0) * float(w.get("reach_k", 1.0)))
 		hand.add_child(held)
 
 

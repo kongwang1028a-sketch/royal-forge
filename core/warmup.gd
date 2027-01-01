@@ -6,7 +6,7 @@ extends RefCounted
 ## 引擎會把沒人在用的材質連同編譯結果一起丟掉，特效下次出現就得重新編譯、畫面頓住。
 ## 所以每一種都留一份在這裡，直到遊戲結束。
 static var _alive: Array = []
-const SHADERS: Array = [preload("res://world/anime.gdshader"), preload("res://world/anime_line.gdshader"), preload("res://world/foliage.gdshader"), preload("res://world/ground.gdshader"), preload("res://world/pbr.gdshader"), preload("res://world/figure.gdshader"), preload("res://world/shaft.gdshader"), preload("res://world/water.gdshader"), preload("res://world/mist.gdshader"), preload("res://ui/screen.gdshader"), preload("res://ui/dof.gdshader")]
+const SHADERS: Array = [preload("res://world/steel.gdshader"), preload("res://world/anime.gdshader"), preload("res://world/anime_line.gdshader"), preload("res://world/foliage.gdshader"), preload("res://world/ground.gdshader"), preload("res://world/pbr.gdshader"), preload("res://world/figure.gdshader"), preload("res://world/shaft.gdshader"), preload("res://world/water.gdshader"), preload("res://world/mist.gdshader"), preload("res://ui/screen.gdshader"), preload("res://ui/dof.gdshader")]
 
 
 static func _hold(root: Node) -> void:
@@ -80,6 +80,14 @@ static func run(m: Main) -> void:
 	for i: int in 12: await tree.process_frame      # 立繪也在這段時間拍好
 	_hold(m)
 	f.queue_free()
+	var shop: Node3D = load("res://forge/workshop.tscn").instantiate()
+	m.add_child(shop)
+	shop.take()
+	shop.go("anvil")
+	_show_all(shop, seen)
+	for i: int in 6: await tree.process_frame
+	_hold(m)
+	shop.queue_free()
 	m._silence_forge()
 	await tree.process_frame
 	m.hud.root.visible = false

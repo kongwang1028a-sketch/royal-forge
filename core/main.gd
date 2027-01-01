@@ -134,7 +134,7 @@ func practice() -> void:
 	_clear()
 	hud.root.visible = false
 	Audio.music("")
-	forge = load("res://forge/forge_scene.tscn").instantiate()
+	forge = load("res://forge/workshop.tscn" if Plus.on("free") else "res://forge/forge_scene.tscn").instantiate()
 	forge.back_to_menu.connect(func() -> void:
 		_silence_forge()
 		show_title())
@@ -582,7 +582,14 @@ func sleep() -> void:
 func anvil_menu() -> void:
 	var rows: Array = [{"head": "選擇鋼錠"}]
 	var ing: Array = Game.st["ingots"]
+	if Plus.on("free") and not ing.is_empty():
+		rows = [{"head": "鍛造"}, {"text": "走進工坊，打一把武器", "right": "鋼錠 %d 塊" % ing.size(), "off": Game.too_tired() or Game.minutes() > 1200,
+			"desc": "自己挑鋼、加熱、敲打、淬火、回火、研磨、裝握把。順序自由，敲哪裡、磨哪裡都會留在成品上。", "cb": func() -> void:
+				menu.on_close = Callable()
+				menu.close()
+				start_workshop()}]
 	for i: int in ing.size():
+		if Plus.on("free"): break
 		var g: Dictionary = ing[i]
 		rows.append({"text": "%s" % g["name"], "right": "碳 %.2f%%　純度 %d" % [g["carbon"], roundi(float(g["purity"]) * 100)], "off": Game.too_tired() or Game.minutes() > 1200,
 			"desc": "含碳量 0.5–0.7% 適合斧頭、十字鎬、長槍；0.6–0.8% 適合長劍；0.75–0.95% 適合匕首。", "cb": func() -> void: recipe_menu(i)})
@@ -635,6 +642,38 @@ func start_forge(i: int, recipe: String) -> void:
 	forge.ctx = {"recipe": recipe, "carbon": g["carbon"], "purity": g["purity"], "thermo": "thermo" in up, "bellows": "bellows" in up, "anvil": "anvil" in up, "tired": float(Game.st["fatigue"]) >= 80.0}
 	forge.done.connect(func(s: ForgeSession, extra: int) -> void: end_forge(recipe, g, s, extra))
 	add_child(forge)
+
+
+func start_workshop() -> void:
+	if busy: return
+	busy = true
+	await hud.fade_to(1.0, 0.3)
+	remove_child(stage)
+	hud.root.visible = false
+	Audio.music("")
+	forge = load("res://forge/workshop.tscn").instantiate()
+	var up: Array = Game.st["upgrades"]
+	forge.ctx = {"ingots": (Game.st["ingots"] as Array).duplicate(true), "thermo": "thermo" in up, "bellows": "bellows" in up, "anvil": "anvil" in up, "tired": float(Game.st["fatigue"]) >= 80.0}
+	forge.done.connect(func(s: CraftSession, extra: int, i: int, recipe: String) -> void:
+		if i < 0:      # 沒有動工就離開，不花時間和鋼錠
+			_leave_workshop()
+			return
+		var g: Dictionary = Game.st["ingots"][i]
+		(Game.st["ingots"] as Array).remove_at(i)
+		end_forge(recipe, g, s, extra))
+	add_child(forge)
+
+
+func _leave_workshop() -> void:
+	forge.queue_free()
+	forge = null
+	_silence_forge()
+	add_child(stage)
+	stage.cam.current = true
+	Audio.music(stage.data["music"])
+	hud.root.visible = true
+	await hud.fade_to(0.0, 0.3)
+	busy = false
 
 
 func end_forge(recipe: String, g: Dictionary, s: ForgeSession, extra: int) -> void:

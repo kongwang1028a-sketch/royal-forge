@@ -223,6 +223,8 @@ func add_weapon(recipe: String, s: Dictionary, ingot_name: String = "") -> Dicti
 		"toughness": s["tough"], "sharpness": s["sharp"], "quality": s["quality"], "grade": s["grade"], "price": s["price"],
 		"durability": durability_max({"toughness": s["tough"]}), "forged_day": int(st["day"]), "steel": ingot_name,
 	}
+	for k: String in ["geo", "trait", "parts", "reach_k", "attack_k", "speed_k"]:      # 自由工坊：外形與手感
+		if s.has(k): w[k] = s[k]
 	if ingot_name == "核心鋼錠" and recipe == "sword":
 		w["hero"] = true
 		set_flag("hero_sword")
@@ -256,7 +258,7 @@ func remove_weapon(uid: String) -> void:
 
 
 func weapon_name(w: Dictionary) -> String:
-	return ("【勇者】" if w.has("hero") else "") + "%s %s" % [weapons[w["recipe"]]["name"], w["grade"]]
+	return ("【勇者】" if w.has("hero") else "") + String(w.get("trait", "")) + "%s %s" % [weapons[w["recipe"]]["name"], w["grade"]]
 
 
 func weapon_stats(w: Dictionary) -> String:
@@ -271,7 +273,7 @@ func durability_max(w: Dictionary) -> int:
 func attack_of(w: Dictionary) -> float:
 	if w.is_empty():
 		return float(bal["player"]["fist"])
-	var a: float = float(weapons[w["recipe"]]["attack"]) * (0.5 + float(w["sharpness"]) / 170.0)
+	var a: float = float(weapons[w["recipe"]]["attack"]) * (0.5 + float(w["sharpness"]) / 170.0) * float(w.get("attack_k", 1.0))
 	if w.has("hero"):
 		a *= 1.25
 	return a if int(w["durability"]) > 0 else a * 0.5

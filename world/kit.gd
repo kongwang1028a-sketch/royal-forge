@@ -141,8 +141,81 @@ static func _toon(c: Color) -> StandardMaterial3D:
 	return _mats[key]
 
 
-## 手持武器，握把在原點，朝 +Z
-static func weapon(recipe: String) -> Node3D:
+## 握把與護手：刀身根部在原點，握把往 −X。parts 是玩家在工作台選的樣式
+static func hilt(p: Node3D, recipe: String, parts: Dictionary) -> void:
+	var g: int = int(parts.get("guard", 0))
+	var k: int = int(parts.get("grip", 0))
+	var wrap: StandardMaterial3D = _toon([Color("#7a2f28"), Color("#7b5232"), Color("#33507e"), Color("#3c3338")][k])
+	var brass: StandardMaterial3D = _toon([Color("#d6a94c"), Color("#8d95a6"), Color("#c9784a"), Color("#4a4650")][g])
+	if recipe in ["sword", "dagger"]:
+		var l: float = 0.48 if recipe == "sword" else 0.38
+		match g:
+			0: add(p, box(0.07, 0.075, 0.5 if recipe == "sword" else 0.34), brass)
+			1: add(p, cyl(0.17, 0.17, 0.045, 20), brass, Vector3.ZERO, Vector3(0, 0, 90))
+			2:
+				for z: float in [-1.0, 1.0]: add(p, box(0.06, 0.07, 0.28), brass, Vector3(0.045, 0, 0.12 * z), Vector3(0, -24 * z, 0))
+			3: add(p, box(0.1, 0.08, 0.2), brass)
+		add(p, cyl(0.04, 0.046, l, 10), wrap, Vector3(-l / 2.0 - 0.02, 0, 0), Vector3(0, 0, 90))
+		if k >= 2:      # 纏繩、金線
+			for i: int in 5: add(p, cyl(0.05, 0.05, 0.018, 10), brass if k == 3 else _toon(Color("#dfe6f0")), Vector3(-0.08 - i * l * 0.19, 0, 0), Vector3(0, 0, 90 + 8))
+		match int(parts.get("pommel", 0)):
+			0: add(p, ball(0.068, 12), brass, Vector3(-l - 0.05, 0, 0))
+			1: add(p, cyl(0.085, 0.085, 0.05, 16), brass, Vector3(-l - 0.06, 0, 0), Vector3(90, 0, 0))
+			2: add(p, ball(0.06, 5), _toon(Color("#4fb0c8")), Vector3(-l - 0.05, 0, 0))
+	elif recipe == "spear":
+		add(p, cyl(0.045, 0.045, 1.9, 10), wrap, Vector3(-0.98, 0, 0), Vector3(0, 0, 90))
+		add(p, cyl(0.058 + 0.012 * (g % 2), 0.05, 0.16, 12), brass, Vector3(-0.06, 0, 0), Vector3(0, 0, -90))
+		if g >= 2: add(p, cyl(0.06, 0.06, 0.05, 12), brass, Vector3(-0.28, 0, 0), Vector3(0, 0, 90))
+	else:
+		var x: float = 0.13 if recipe == "axe" else float(Billet.LENGTH["pickaxe"]) / 2.0
+		add(p, cyl(0.05, 0.058, 1.7, 10), wrap, Vector3(x, 0, 0.62), Vector3(90, 0, 0))
+		add(p, cyl(0.066, 0.066, 0.09, 12), brass, Vector3(x, 0, 0.17), Vector3(90, 0, 0))
+		if g >= 2: add(p, cyl(0.066, 0.066, 0.06, 12), brass, Vector3(x, 0, 1.4), Vector3(90, 0, 0))
+
+
+## 玩家在工坊親手打的武器，照存下來的外形重建
+static func crafted(w: Dictionary) -> Node3D:
+	var id: String = w["recipe"]
+	var b: Billet = Billet.unpack(id, w["geo"])
+	if b == null:
+		return null
+	var root: Node3D = Node3D.new()
+	var p: Node3D = Node3D.new()
+	root.add_child(p)
+	match id:
+		"sword", "dagger":
+			p.rotation_degrees = Vector3(90, -90, 0)
+			p.scale = Vector3.ONE * 0.62
+			p.position.z = 0.17
+		"spear":
+			p.rotation_degrees = Vector3(0, -90, 0)
+			p.scale = Vector3.ONE * 0.62
+			p.position.z = 1.28
+		"axe":
+			p.rotation_degrees = Vector3(0, 0, -90)
+			p.scale = Vector3.ONE * 0.55
+			p.position = Vector3(0, 0.06, 0.78)
+		"pickaxe":
+			p.rotation_degrees = Vector3(0, 0, 90)
+			p.scale = Vector3.ONE * 0.6
+			p.position = Vector3(0, -0.45, 0.8)
+	var blade: MeshInstance3D = MeshInstance3D.new()
+	blade.mesh = b.mesh(false)
+	blade.material_override = pbr_mat("sky") if Plus.on("pbr") else _toon(Color("#c9d2e0"))
+	p.add_child(blade)
+	if id in ["axe", "pickaxe"]:      # 木柄沿用原本的位置
+		var c: Color = [Color("#7a2f28"), Color("#7b5232"), Color("#33507e"), Color("#3c3338")][int((w.get("parts", {}) as Dictionary).get("grip", 1))]
+		add(root, cyl(0.032, 0.036, 1.1, 8), _toon(c), Vector3(0, 0, 0.35), Vector3(90, 0, 0))
+	else:
+		hilt(p, id, w.get("parts", {}))
+	return root
+
+
+## 手持武器，握把在原點，朝 +Z。w 是存檔裡的武器資料，有外形就照外形做
+static func weapon(recipe: String, w: Dictionary = {}) -> Node3D:
+	if w.has("geo") and w["recipe"] == recipe:
+		var made: Node3D = crafted(w)
+		if made: return made
 	var root: Node3D = Node3D.new()
 	var steel: StandardMaterial3D = _toon(Color("#c9d2e0"))
 	var wood: StandardMaterial3D = _toon(Color("#7b5232"))

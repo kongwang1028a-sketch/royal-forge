@@ -63,13 +63,26 @@ func _init() -> void:
 func refresh_weapon() -> void:
 	var w: Dictionary = Game.equipped()
 	recipe = w.get("recipe", "")
-	h.hold("" if stage and stage.safe and stage.data.get("indoor", false) else recipe)
+	h.hold("" if stage and stage.safe and stage.data.get("indoor", false) else recipe, w)
 	var inf: String = Plus.infuse_id(w)
 	h.glint = Color("#dfeaff") if inf == "" else Color(Plus.data["infuse"][inf]["color"])
 
 
+var made_cfg: Dictionary = {}
+var made_uid: String = ""
+
+
 func w_cfg() -> Dictionary:
-	return Game.weapons.get(recipe, {"speed": 0.8, "reach": 1.3, "arc": 90})
+	var c: Dictionary = Game.weapons.get(recipe, {"speed": 0.8, "reach": 1.3, "arc": 90})
+	var w: Dictionary = Game.equipped()
+	if not w.has("geo"):
+		return c
+	if made_uid != w["uid"]:      # 親手打的武器，長短輕重會影響手感
+		made_uid = w["uid"]
+		made_cfg = c.duplicate()
+		made_cfg["speed"] = float(c["speed"]) * float(w.get("speed_k", 1.0))
+		made_cfg["reach"] = float(c["reach"]) * float(w.get("reach_k", 1.0))
+	return made_cfg
 
 
 func invulnerable() -> bool:

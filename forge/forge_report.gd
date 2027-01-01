@@ -8,8 +8,8 @@ static func diagnose(s: ForgeSession) -> Dictionary:
 	var losses: Array = [
 		{"loss": 1.0 - s.integrity / 100.0, "msg": _integrity(s)},
 		{"loss": 0.65 * (1.0 - float(r["fit"])), "msg": _fit(s)},
-		{"loss": 0.45 * (1.0 - s.shape_score() / 100.0), "msg": ["shape", "形狀不夠俐落", "跟著收縮的圓環敲，圓環貼合的瞬間落鎚。"]},
-		{"loss": 0.25 * (1.0 - s.grind_score() / 100.0), "msg": ["grind", "刃口角度不穩", "研磨時小幅修正，不要一直按住同一邊。"]},
+		{"loss": 0.45 * (1.0 - s.shape_score() / 100.0), "msg": (s as CraftSession).shape_note() if s is CraftSession else ["shape", "形狀不夠俐落", "跟著收縮的圓環敲，圓環貼合的瞬間落鎚。"]},
+		{"loss": 0.25 * (1.0 - s.grind_score() / 100.0), "msg": (s as CraftSession).grind_note() if s is CraftSession else ["grind", "刃口角度不穩", "研磨時小幅修正，不要一直按住同一邊。"]},
 		{"loss": 0.30 * (1.0 - s.purity), "msg": ["purity", "鋼裡的雜質太多", "冶煉風量抓在 0.55 附近；敲打時保持亮橘色，也能擠出雜質。"]},
 	]
 	losses.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["loss"] > b["loss"])

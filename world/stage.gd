@@ -526,7 +526,7 @@ func refresh_shelf() -> void:
 	_shelf = Node3D.new()
 	add_child(_shelf)
 	for i: int in (Game.st["display"] as Array).size():
-		var w: Node3D = Kit.weapon(Game.weapon(Game.st["display"][i])["recipe"])
+		var w: Node3D = Kit.weapon(Game.weapon(Game.st["display"][i])["recipe"], Game.weapon(Game.st["display"][i]))
 		w.position = Vector3(6.55, 0.5 + i * 0.45, 1.1)
 		_shelf.add_child(w)
 

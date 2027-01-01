@@ -487,6 +487,8 @@ func show_result(s: ForgeSession, note: Dictionary, spare: int, redo: bool = fal
 	mid.alignment = BoxContainer.ALIGNMENT_CENTER
 	mid.add_theme_constant_override("separation", 8)
 	top.add_child(mid)
+	if s is CraftSession:      # 這把武器獨有的長相
+		mid.add_child(_label(String(r["trait"]) + String(s.recipe["name"]), 30, HOT, serif))
 	var fine: bool = r["grade"] in ["S", "A"] and note["id"] != "fine"      # 打得好就先稱讚，再說還能怎麼進步
 	mid.add_child(_label("打得漂亮" if fine else String(note["title"]), 38, INK, serif))
 	mid.add_child(_wrap(_label(("還能更好：" if fine else "") + String(note["tip"]), 25, Color("#e2cfb8")), 780))

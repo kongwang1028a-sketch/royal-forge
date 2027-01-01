@@ -550,6 +550,7 @@ func region(id: String, arena: String, w: Dictionary) -> void:
 
 
 func _ready() -> void:
+	Settings.values["f_free"] = false      # 這個測試走舊的步驟式鍛造；自由工坊由 workshop_view 與 shop_flow 測
 	Settings.values["forge_taught"] = 9      # 測試直接操作，不看教學
 	if OS.get_cmdline_user_args().size() > 0:
 		out = OS.get_cmdline_user_args()[0]

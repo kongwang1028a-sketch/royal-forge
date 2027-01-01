@@ -23,6 +23,7 @@ var pbr: bool = Plus.on("pbr")      # 1.2 版的物理材質
 var steel_pbr: ShaderMaterial
 var finish: float = 0.0             # 0 黑皮、1 磨亮
 var dof: Dof
+var free: bool = false              # 自由工坊自己管鏡頭與鋼材
 var hilt: Node3D
 var pole: Node3D
 var hammer: Node3D
@@ -53,6 +54,7 @@ func _ready() -> void:
 	_build_barrels()
 	_build_grinder()
 	_build_props()
+	if free: _build_benches()
 	Kit.merge(self, [bellows_top, hammer, wheel])      # 兩百多塊磚石併成一個網格
 	if pbr:
 		for n: Node3D in [bellows_top, hammer, wheel]:
@@ -309,6 +311,38 @@ func _build_props() -> void:
 	_tag(1)
 
 
+## 自由工坊：左邊的材料桌、右邊的組裝台
+func _build_benches() -> void:
+	var wood: StandardMaterial3D = _mat(Color("#6a4429"), 0.85, 0.0, 3)
+	var dark: StandardMaterial3D = _mat(Color("#3b261a"), 0.85, 0.0, 3)
+	for x: float in [-10.0, 10.2]:
+		for i: int in 4: _add(self, _box(2.9, 0.1, 0.3), wood, Vector3(x, 0.95, -0.35 + i * 0.32))
+		for lx: float in [-1.3, 1.3]:
+			for z: float in [-0.35, 0.6]: _add(self, _box(0.14, 0.92, 0.14), dark, Vector3(x + lx, 0.46, z))
+		_add(self, _box(2.7, 0.08, 0.9), dark, Vector3(x, 0.3, 0.12))
+		var l: OmniLight3D = OmniLight3D.new()
+		l.light_color = Color("#ffcf9a")
+		l.light_energy = 2.4 if pbr else 1.2
+		l.omni_range = 6.0
+		l.position = Vector3(x + (0.8 if x < 0.0 else -0.6), 3.3, 1.6)
+		add_child(l)
+	var g: RandomNumberGenerator = RandomNumberGenerator.new()      # 左右兩面牆
+	g.seed = 4
+	for x: float in [-12.3, 12.5]:
+		for row: int in 8:
+			for i: int in 6:
+				var q: float = g.randf_range(0.19, 0.29)
+				_add(self, _box(0.3, 0.55, 1.0), _mat(Color(q * 1.5, q * 1.22, q * 1.08), 0.85, 0.0, 4), Vector3(x + g.randf_range(-0.04, 0.04), 0.29 + row * 0.6, -2.2 + i * 1.06 + (0.5 if row % 2 else 0.0)))
+	# 牆上的圖紙
+	for i: int in 3:
+		_add(self, _box(0.78, 1.0, 0.03), _mat(Color("#d9c7a0").darkened(0.06 * i), 0.9, 0.0, 0), Vector3(-10.9 + i * 0.92, 2.35 + 0.06 * (i % 2), -2.16), Vector3(0, 0, [-2.0, 1.5, -1.0][i]))
+		_add(self, _box(0.05 + 0.03 * i, 0.72, 0.035), _mat(Color("#4a6a8a")), Vector3(-10.9 + i * 0.92, 2.35 + 0.06 * (i % 2), -2.14), Vector3(0, 0, 28))
+	# 組裝台上的護手、皮料、木料
+	for i: int in 4:
+		_add(self, _cyl(0.05, 0.05, 0.42, 10), _mat([Color("#7a2f28"), Color("#7b5232"), Color("#33507e"), Color("#3c3338")][i], 0.85, 0.0, 5 if i != 1 else 3), Vector3(9.15 + i * 0.16, 1.05, -0.3), Vector3(90, 0, 0))
+		_add(self, _box(0.08, 0.06, 0.34), _mat([Color("#d6a94c"), Color("#8d95a6"), Color("#c9784a"), Color("#4a4650")][i], 0.35, 0.6), Vector3(10.5 + i * 0.2, 1.03, -0.32), Vector3(0, 12 * i, 0))
+
+
 func _build_steel() -> void:
 	steel = Node3D.new()
 	add_child(steel)
@@ -521,7 +555,7 @@ func _place_camera(w: float) -> void:
 func animate(dt: float, furnace_ratio: float, blowing: bool, grinding: bool) -> void:
 	_time += dt
 	shake = move_toward(shake, 0.0, dt * 0.25)
-	_place_camera(1.0 - exp(-4.5 * dt))
+	if not free: _place_camera(1.0 - exp(-4.5 * dt))
 	_fire = lerpf(_fire, furnace_ratio, 1.0 - exp(-5.0 * dt))
 	var flicker: float = 1.0 + 0.09 * sin(_time * 11.0) + 0.07 * sin(_time * 17.3 + 1.0)
 	coal_mat.emission = Color("#b32c08").lerp(Color("#ffb347"), _fire)
@@ -537,5 +571,6 @@ func animate(dt: float, furnace_ratio: float, blowing: bool, grinding: bool) -> 
 		if grinding and finish < 1.0:      # 越磨越亮
 			finish = minf(1.0, finish + dt * 0.12)
 			steel_pbr.set_shader_parameter("finish", finish)
+	if free: return
 	dof.step(dt, not Settings.low, cam, steel.position + Vector3(1.0, 0, 0) if steel.visible else SPOTS[spot]["look"], Vector2(0.42, 0.3), 0.75)
 	burn_sparks.position = steel.position + Vector3(1.05, 0.12, 0)
