@@ -70,7 +70,8 @@ def cloth(c):
 V, S, D, F, M, K = "Victoria_Rubin", "Sendagaya_Shino", "Darkness_Shibu", "HairSample_Female", "HairSample_Male", "Sakurada_Fumiriya"
 DIRNDL = {"tops": ("Vivi", "tops"), "shoes": ("Vivi", "shoes")}
 RECIPES = {
-    "lien": {"body": V, "wear": DIRNDL, "paint": {"tops": dirndl("#8a4f2e", "#5f3a26")}, "swatch": {"glove": "#6a4228", "tights": "#4a342c"}, "color": {"hair": "#c8372c", "tip": "#e8623c", "eye": "#4fb878"}},
+    "lien": {"body": V, "wear": DIRNDL, "paint": {"tops": dirndl("#8a4f2e", "#5f3a26")}, "swatch": {"glove": "#6a4228", "tights": "#4a342c"}, "color": {"hair": "#c8372c", "tip": "#e8623c", "eye": "#46c878", "brow": "#8a2a22"},
+             "mood": {"face": {"MTH_Fun": 0.5, "MTH_Joy": 0.3, "BRW_Joy": 0.6}, "eye": (1.1, 1.24), "brow": 0.002, "smile": 0.0055, "bangs": 0.032, "lash": "#4a1a1c", "glow": "#a8f070", "blush": 0.34}},
     "mother": {"body": D, "hair": "Vivi", "wear": DIRNDL, "paint": {"tops": dirndl("#a8657a", "#f4e9dc")}, "swatch": {"tights": "#6a4a4e"}, "color": {"hair": "#96583c", "tip": "#b87850", "eye": "#7a9a52"}},
     "ada": {"body": "Sendagaya_Shibu", "sleeve": "short", "wear": {"shoes": ("Vivi", "shoes")}, "paint": {"tops": vest("#6d7c3c", "#efe2c4", "#c8563a"), "bottoms": cloth("#7a5434")}, "swatch": {"glove": "#6a4630", "tights": "#4a3a30"}, "color": {"hair": "#5a3424", "tip": "#8a5234", "eye": "#e09a34", "skin": "#f6d2b4"}},
     "sia": {"body": D, "hair": S, "wear": {"tops": (F, "tops"), "shoes": ("Vivi", "shoes")}, "paint": {"tops": gown("#7a4a9a", "#6a3f8c", "#f0cd6e", "#9a6cb8", "#f2e6f4")}, "swatch": {"tights": "#efe4f4"}, "color": {"hair": "#f0d488", "tip": "#fbeebc", "eye": "#8a6ae0"}},

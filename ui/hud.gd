@@ -296,6 +296,7 @@ func say(speaker: String, text: String, look: Dictionary = {}) -> void:
 func show_line(speaker: String, text: String, look: Dictionary = {}) -> void:
 	dialog.visible = true
 	talking = true
+	heavy = speaker == "莉恩" and Story.heavy(text)
 	_face(speaker, look)
 	d_name.text = speaker
 	d_name.visible = speaker != ""
@@ -306,18 +307,22 @@ func show_line(speaker: String, text: String, look: Dictionary = {}) -> void:
 	typing = 0.0
 
 
+var heavy: bool = false      # 這句台詞要不要收起笑容
+
+
 func _face(speaker: String, look: Dictionary) -> void:
 	if look.is_empty():
 		for id: String in Story.PEOPLE:
 			if Story.PEOPLE[id]["name"] == speaker:
 				look = Story.PEOPLE[id]
 	if speaker == "莉恩" and not look.is_empty():
-		look = look.merged({"lead": true})
-	face_key = speaker
+		look = look.merged({"lead": true, "calm": heavy}, true)
+	var key: String = speaker + ("-calm" if heavy else "")
+	face_key = key
 	var t: Texture2D = null
 	if Plus.on("face") and not look.is_empty():
-		t = Portrait.of(self, speaker, look, func() -> void:
-			if face_key == speaker and dialog.visible:
+		t = Portrait.of(self, key, look, func() -> void:
+			if face_key == key and dialog.visible:
 				_face(speaker, look))
 	# 日系 RPG 的站法：主角在左、對方在右，說話的人亮、另一邊稍暗
 	var side: int = 0 if speaker == "莉恩" else 1

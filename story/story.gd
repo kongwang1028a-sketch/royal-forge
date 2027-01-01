@@ -169,3 +169,13 @@ func npcs(stage: String) -> Array:
 				out.append(["baker", -6.5, -3.5])
 				out.append(["kid", 1.5, 4.5])
 	return out
+
+
+## 莉恩平常有精神，談到沉重的事時收起笑容
+static func heavy(text: String) -> bool:
+	if text.begins_with("……") and text.length() > 3 and not "謝謝" in text and not "成了" in text and not "洗碗" in text and not "烤肉" in text:
+		return true
+	for w: String in ["斷", "碎", "過世", "對不起", "危險", "躺著", "十二歲", "為什麼", "祖父", "二十三年", "睡一覺", "他是誰", "不會彎", "後來呢", "暗紅色", "失敗品", "回火的顏色", "停了", "不賣", "你們的貨", "什麼意思"]:
+		if w in text:
+			return true
+	return text == "……"

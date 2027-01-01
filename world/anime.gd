@@ -19,6 +19,7 @@ var hair: Array = []             # 每束頭髮的骨頭編號
 var sway: Vector3
 var vel: Vector3
 var last: Vector3
+var was_calm: bool = false
 var puff: float = 0.0            # 裙子因移動而揚起
 
 
@@ -169,8 +170,11 @@ func _cloth(dt: float) -> void:
 		sk.set_bone_pose_rotation(s[0], Quaternion(Vector3.RIGHT, a + 0.02 * sin(h.t * 2.0 + s[0])) * Quaternion(Vector3.BACK, -side))
 
 
-func emote(shut: float, mouth: float, joy: float) -> void:
+func emote(shut: float, mouth: float, joy: float, calm: bool = false) -> void:
 	if face:
+		if calm != was_calm:
+			was_calm = calm
+			if face.find_blend_shape_by_name("MTH_Calm") >= 0: face.set("blend_shapes/MTH_Calm", 1.0 if calm else 0.0)
 		face.set("blend_shapes/EYE_Close", shut)
 		face.set("blend_shapes/MTH_A", mouth)
 		face.set("blend_shapes/ALL_Joy", joy)

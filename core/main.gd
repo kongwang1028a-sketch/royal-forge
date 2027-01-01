@@ -283,6 +283,7 @@ func _lines(lines: Array) -> void:
 		for pid: String in stage.people:
 			(stage.people[pid] as Humanoid).mode = "talk" if Story.PEOPLE[pid]["name"] == who else "idle"
 		stage.player.h.mode = "talk" if who == "莉恩" else "idle"
+		stage.player.h.calm = who == "莉恩" and Story.heavy(l.substr(i + 1))
 		await hud.say(who, l.substr(i + 1))
 
 
@@ -290,6 +291,7 @@ func talk_lines(lines: Array, at: Vector3 = Vector3.INF) -> void:
 	busy = true
 	stage.focus = at if at != Vector3.INF else stage.player.position
 	await _lines(lines)
+	stage.player.h.calm = false
 	hud.close_dialog()
 	stage.focus = Vector3.INF
 	busy = false

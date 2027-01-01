@@ -39,6 +39,7 @@ var _beat: int = randi() % 2
 var _d: Dictionary
 var _key: String
 var _blink: float = 2.0
+var calm: bool = false      # 收起笑容（沉重的台詞）
 var _an: bool = false
 static var _cache: Dictionary = {}
 
@@ -1569,7 +1570,7 @@ func animate(dt: float, speed: float = 1.0) -> void:
 		if _blink < -0.12:
 			_blink = randf_range(1.8, 4.5)
 		var close: bool = _blink < 0.0 or mode in ["hurt", "dead", "drink"]
-		anime.emote(1.0 if close else 0.0, 0.35 + 0.35 * sin(t * 14.0) if mode == "talk" else 0.0, 0.0 if _d.get("stern", false) else 0.18)
+		anime.emote(1.0 if close else 0.0, 0.35 + 0.35 * sin(t * 14.0) if mode == "talk" else 0.0, 0.0 if _d.get("stern", false) or calm else 0.18, calm or mode in ["hurt", "dead"])
 		anime.pose(dt)
 	fuse.pose()
 

@@ -54,8 +54,13 @@ func _ready() -> void:
 			await snap(p[0])
 		get_tree().quit()
 		return
+	if OS.has_environment("LIEN"):      # 主角的兩種神情
+		await talk("莉恩", "歡迎光臨。你要的那把，是切什麼用的？", "lien1")
+		await talk("莉恩", "師伯公。我祖父過世了。", "lien2")
+		get_tree().quit()
+		return
 	for w: Array in [] if OS.has_environment("SHORT") else [["莉恩", "爺爺，今天的爐火很聽話。"], ["凱爾", "那把劍，可以再讓我看一眼嗎？"], ["米菈", "願火照著妳。"]]:
-		await talk(w[0], w[1], "talk_" + w[0])
+		await talk(w[0], w[1], "talk_" + w[0] + ("2" if Story.heavy(w[1]) else ""))
 	m.hud.show_line("莉恩", "……")
 	m.hud.choose(Story.endings.map(func(x: Dictionary) -> String: return x["option"]))
 	for i: int in 5: await get_tree().process_frame

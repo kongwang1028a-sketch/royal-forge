@@ -42,6 +42,7 @@ static func _shoot(host: Node, key: String, look: Dictionary, ready_cb: Callable
 	var h: Humanoid = Humanoid.create(look, true)
 	h.rotation.y = -0.34 if look.get("lead", false) else 0.34      # 主角站左邊、其他人站右邊，都朝向畫面中間
 	v.add_child(h)
+	h.calm = look.get("calm", false)
 	var s: float = float(look.get("scale", 1.0))
 	var cam: Camera3D = Camera3D.new()
 	cam.fov = 30.4

@@ -11,7 +11,7 @@ ATLAS = 1024
 # 貼圖格：x, y, 寬, 高
 CELL = {"tops": (0, 0, 512, 512), "face": (512, 0, 384, 384), "skin": (512, 384, 256, 256), "bottoms": (768, 384, 256, 256),
         "shoes": (0, 512, 256, 256), "hairback": (256, 512, 256, 256), "hair0": (512, 640, 256, 256), "hair1": (768, 640, 128, 256), "hair2": (896, 640, 128, 256),
-        "iris": (896, 0, 128, 64), "white": (896, 64, 128, 64), "light": (896, 128, 128, 64), "lash": (896, 192, 128, 32), "line": (896, 224, 128, 32), "brow": (896, 256, 128, 32),
+        "iris": (256, 800, 256, 112), "white": (896, 64, 128, 64), "light": (256, 912, 256, 112), "lash": (0, 800, 256, 72), "line": (0, 872, 256, 72), "brow": (0, 944, 256, 72),
         "mouth": (896, 288, 64, 64), "extra": (960, 288, 64, 32), "neck": (960, 320, 64, 64), "sw": (0, 768, 256, 32)}
 SLOT = [("FaceMouth", "mouth"), ("EyeWhite", "white"), ("FaceEyeline", "line"), ("FaceEyelash", "lash"), ("FaceBrow", "brow"), ("EyeIris", "iris"), ("EyeHighlight", "light"),
         ("EyeExtra", "extra"), ("_Face_", "face"), ("Body_00_SKIN", "skin"), ("Tops", "tops"), ("Bottoms", "bottoms"), ("Shoes", "shoes"), ("AccessoryNeck", "neck"), ("HairBack", "hairback")]
@@ -63,6 +63,7 @@ class Model:
                         h = [x for x, y in enumerate(tn) if y.endswith(k)]
                         if h:
                             q["t"][k] = s.acc(p["targets"][h[0]]["POSITION"])[use]
+                    q["all"] = {y.split("_Fcl_")[-1]: (p["targets"][x]["POSITION"], use) for x, y in enumerate(tn)}
                 s.prims.append(q)
 
     def acc(s, i):
@@ -200,6 +201,7 @@ def build(name, r):
             q["j"] = np.array([ren(x) for x in p["j"].reshape(-1)]).reshape(p["j"].shape); prims.append(q)
     for p in prims: p["v"] = p["v"].astype(float)
     curl(base, prims)
+    if "mood" in r: mood(r, base, prims)
     # 保留的骨頭：身體、裙子、夠長的髮束
     kids = {}
     for c, q in parent.items(): kids.setdefault(q, []).append(c)
@@ -233,6 +235,7 @@ def build(name, r):
     for s, (f, sl) in r.get("wear", {}).items(): tex[s] = Model.get(f).tex[sl]
     tex["brow"] = tint(tex["brow"], col.get("brow", col["hair"]))
     tex["iris"] = tint(tex["iris"], col["eye"], lo=0.3)
+    if "mood" in r: eyes(tex, r["mood"])
     for s, f in r.get("paint", {}).items(): tex[s] = f(tex[s], sys.modules["__main__"])
     if "skin" in col:
         for s in ("face", "skin"):
@@ -292,9 +295,66 @@ def build(name, r):
             tri = tri[(al[px[tri][..., 1], px[tri][..., 0]] > 20).any(1) | (al[mid[:, 1], mid[:, 0]] > 20)]
         j = np.vectorize(lambda n: to.get(n, 0))(p["j"]); w4 = p["w"]
         kind = "Face" if p["t"] else "Body"
-        tri = slim(p["v"], p["n"], uv / ATLAS, tri, 0.62 if p["t"] else 0.36 if s.startswith("hair") else 0.5)
+        tri = slim(p["v"], p["n"], uv / ATLAS, tri, (1.0 if "mood" in r else 0.62) if p["t"] else 0.36 if s.startswith("hair") else 0.5)
         meshes[kind].append((p["v"], p["n"], uv / ATLAS, j, w4, tri, p["t"]))
     write(name, r, meshes, bones, pos, up, parent, atlas, long_hair[:7])
+
+
+def mood(r, m, prims):
+    """改變平常的表情：烤進嘴與眉的表情、放大眼睛、剪短瀏海。眨眼等變形一起換算，才會閉得起來"""
+    o = r["mood"]
+    white = np.concatenate([p["v"] for p in prims if p["slot"] == "iris"])
+    ex, ey = np.abs(white[:, 0]).mean(), (white[:, 1].min() + white[:, 1].max()) / 2
+    low = white[:, 1].min()
+    mouth = np.concatenate([p["v"] for p in prims if p["slot"] == "mouth"])[:, 1].mean()
+    def big(v):
+        d = np.stack([np.abs(v[:, 0]) - ex, v[:, 1] - ey], 1)
+        k = np.clip(1.5 - np.hypot(d[:, 0] / 0.036, d[:, 1] / 0.034), 0, 1); k = k * k * (3 - 2 * k) * (v[:, 2] < -0.03)
+        q = v.copy()
+        q[:, 0] += np.sign(v[:, 0]) * d[:, 0] * (o["eye"][0] - 1) * k
+        q[:, 1] += (v[:, 1] - low) * (o["eye"][1] - 1) * k      # 下眼瞼不動，往上張開
+        return q
+    for p in prims:
+        if p["t"]:
+            src = p["v"]; v = src.copy()
+            for n, w in o["face"].items():
+                if n in p.get("all", {}): i, use = p["all"][n]; v = v + m.acc(i)[use] * w
+            fit = big(v)
+            p["t"] = {n: big(v + d) - fit for n, d in p["t"].items()}
+            if p["slot"] == "brow": fit = fit + np.array([0, o["brow"], -0.011])      # 眉毛畫在瀏海前面，動漫常用的畫法
+            else:      # 嘴角往上彎
+                c = np.exp(-((fit[:, 1] - mouth) / 0.011) ** 2) * (fit[:, 2] < -0.05) * np.exp(-np.maximum(np.abs(fit[:, 0]) - 0.03, 0) / 0.01)
+                fit[:, 1] += o["smile"] * np.minimum((fit[:, 0] / 0.026) ** 2, 1.4) * c
+            calm = src.copy()      # 收起笑容：嘴巴回到原樣，眼睛仍是放大的
+            for n, w in o["face"].items():
+                if n in p.get("all", {}) and not n.startswith("MTH"): i, use = p["all"][n]; calm = calm + m.acc(i)[use] * w
+            p["t"]["Fcl_MTH_Calm"] = big(calm) + (np.array([0, o["brow"], -0.011]) if p["slot"] == "brow" else 0) - fit
+            p["v"] = fit
+        elif p["slot"].startswith("hair"):      # 瀏海往上收，長短錯落
+            v = p["v"]; top = ey + 0.105
+            k = (v[:, 2] < -0.045) & (np.abs(v[:, 0]) < 0.078) & (v[:, 1] < top) & (v[:, 1] > ey - 0.01)
+            lift = o["bangs"] * (1 + 0.45 * np.sin(v[:, 0] * 150 + 0.6))
+            v[k, 1] += (lift * np.clip((top - v[:, 1]) / (top - ey - 0.02), 0, 1.1) ** 1.3)[k]
+
+
+def eyes(tex, o):
+    """睫毛加深、眼睛亮點加大、臉頰紅潤"""
+    from PIL import ImageDraw, ImageFilter
+    for s in ("lash", "line"):
+        a = np.asarray(tex[s]).astype(float).copy(); a[..., :3] = rgb(o["lash"]) * 255; a[..., 3] = np.clip(a[..., 3] * 1.45, 0, 255)
+        tex[s] = Image.fromarray(a.astype(np.uint8), "RGBA")
+    a = np.asarray(tex["iris"]).astype(float); H = a.shape[0]
+    y = np.linspace(0, 1, H)[:, None, None]
+    glow = np.clip((y - 0.42) / 0.3, 0, 1)      # 下半部發亮
+    a[..., :3] = np.clip(a[..., :3] * (1.12 + 0.35 * glow) + rgb(o["glow"]) * 255 * 0.28 * glow, 0, 255)
+    tex["iris"] = Image.fromarray(a.astype(np.uint8), "RGBA")
+    im = tex["light"].copy(); W, H = im.size; d = ImageDraw.Draw(im)
+    for cx in (0.18, 0.69): d.ellipse([(cx - 0.036) * W, 0.29 * H, (cx + 0.036) * W, 0.5 * H], fill=(255, 255, 255, 255))
+    for cx in (0.325, 0.82): d.ellipse([(cx - 0.017) * W, 0.58 * H, (cx + 0.017) * W, 0.68 * H], fill=(255, 255, 240, 255))
+    tex["light"] = im
+    f = tex["face"]; W, H = f.size; g = Image.new("RGBA", f.size, (255, 120, 104, 0)); m = Image.new("L", f.size, 0); d = ImageDraw.Draw(m)
+    for cx in (0.305, 0.695): d.ellipse([(cx - 0.07) * W, 0.6 * H, (cx + 0.07) * W, 0.685 * H], fill=int(255 * o["blush"]))
+    g.putalpha(m.filter(ImageFilter.GaussianBlur(W * 0.022))); tex["face"] = Image.alpha_composite(f, g)
 
 
 def slim(v, n, uv, tri, keep):
@@ -336,8 +396,9 @@ def write(name, r, meshes, bones, pos, up, parent, atlas, hair):
              "JOINTS_0": add(j[use].astype(np.uint16), "VEC4", 34962), "WEIGHTS_0": add(w[use].astype(np.float32), "VEC4", 34962)}, "indices": add(inv.astype(np.uint32), "SCALAR", 34963), "material": 0}
         m = {"name": mn, "primitives": [p]}
         if mn == "Face":
-            p["targets"] = [{"POSITION": add(np.concatenate([q[6].get(k, np.zeros_like(q[0])) for q in V])[use].astype(np.float32), "VEC3", None, True)} for k in KEYS]
-            m["extras"] = {"targetNames": [k.split("_", 1)[1] for k in KEYS]}
+            keys = KEYS + (["Fcl_MTH_Calm"] if "mood" in r else [])
+            p["targets"] = [{"POSITION": add(np.concatenate([q[6].get(k, np.zeros_like(q[0])) for q in V])[use].astype(np.float32), "VEC3", None, True)} for k in keys]
+            m["extras"] = {"targetNames": [k.split("_", 1)[1] for k in keys]}
         out.append(m)
     b = io.BytesIO(); atlas.save(b, "PNG", optimize=True)
     while len(buf) % 4: buf.append(0)

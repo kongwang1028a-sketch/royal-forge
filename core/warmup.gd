@@ -73,6 +73,7 @@ static func run(m: Main) -> void:
 		s.queue_free()
 		await tree.process_frame
 	Portrait.of(m.hud, "莉恩", (Story.PEOPLE["lien"] as Dictionary).merged({"lead": true}), Callable())
+	Portrait.of(m.hud, "莉恩-calm", (Story.PEOPLE["lien"] as Dictionary).merged({"lead": true, "calm": true}), Callable())
 	var f: Node3D = load("res://forge/forge_scene.tscn").instantiate()
 	m.add_child(f)
 	_show_all(f, seen)
