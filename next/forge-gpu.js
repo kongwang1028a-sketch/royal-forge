@@ -11,10 +11,14 @@ window.ForgeGpu = (() => {
     for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a, 33) ^ c; b = Math.imul(b, 31) + c | 0; }
     return (a >>> 0).toString(36) + (b >>> 0).toString(36);
   }
-  function guess() {      // 和 core/settings.gd 的判斷相同；猜錯只是少一點加速
+  function guess() {      // 和 core/settings.gd 的判斷相同；猜錯的話，遊戲讀完設定後會補編
+    const q = quality(), h = (matchMedia('(hover: none) and (pointer: coarse)').matches ? Math.min(innerWidth, innerHeight) : innerHeight) * devicePixelRatio;
+    return q + (h > {low: 600, mid: 760, high: 1300}[q] || /shrink=1/.test(location.search) ? '_s' : '');      // _s：3D 畫面縮小再放大，用的是另一批程式
+  }
+  function quality() {
     const q = new URLSearchParams(location.search).get('q');
     if (q) return q;
-    try { const s = localStorage.getItem('forge_level'); if (s) return s; } catch (e) {}
+    try { const s = localStorage.getItem('forge_level'); if (/^(low|mid|high)$/.test(s)) return s; } catch (e) {}
     if (matchMedia('(hover: none) and (pointer: coarse)').matches) return 'low';
     const x = gl.getExtension('WEBGL_debug_renderer_info'), g = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).toLowerCase();
     if (/nvidia|geforce|arc\(tm\) a|radeon rx|radeon pro|apple/.test(g)) return 'high';
@@ -71,7 +75,7 @@ window.ForgeGpu = (() => {
   }
   // 把某個畫質的清單送去編譯。一次只送一小批，同時在編的也有上限，載入動畫才不會停住
   async function send(level) {
-    const P = WebGL2RenderingContext.prototype, list = data.lists[level] || data.lists.high, first = data.need[level] || list.length, count = {};
+    const P = WebGL2RenderingContext.prototype, list = data.lists[level] || [], first = data.need[level] || list.length, count = {};
     const todo = list.map((x, i) => [x, i < first]).filter(([[v, f, tf]]) => {      // 另一個畫質已經送過的不重複
       const id = v + ',' + f + ',' + JSON.stringify(tf || 0); count[id] = (count[id] || 0) + 1;
       return count[id] > (sent[id] || 0) && (sent[id] = count[id]);
@@ -97,7 +101,10 @@ window.ForgeGpu = (() => {
     for (const s of sh.values()) P.deleteShader.call(gl, s);      // 連結完才會真的釋放
   }
   // 遊戲讀完設定後回報真正的畫質；和猜的不同就補編
-  function level(q) { if (data && !asked.has(q)) { asked.add(q); send(q).catch(e => { owed = 0; console.warn(e); }); } }
+  function level(q) {
+    try { localStorage.setItem('forge_level', q.replace('_s', '')); } catch (e) {}
+    if (data && !asked.has(q)) { asked.add(q); send(q).catch(e => { owed = 0; console.warn(e); }); }
+  }
   function poll() {      // 已經編好幾組（不會等待）
     if (ext) need = need.filter(p => gl.isContextLost() ? false : !WebGL2RenderingContext.prototype.getProgramParameter.call(gl, p, ext.COMPLETION_STATUS_KHR));
     else need = [];
