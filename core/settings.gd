@@ -5,7 +5,7 @@ signal changed
 const PATH: String = "user://settings.cfg"
 ## quality：auto（手機低、內建顯示中、獨立顯卡高，變慢時自動再降一級）、high、mid、low
 var values: Dictionary = {"quality": "auto", "color_label": false, "wide_timing": false, "shake": true, "near": true, "vibrate": true, "haze": true,
-	"f_counter": true, "f_skill": true, "f_infuse": true, "f_shop": true, "f_bounty": true, "f_elite": true, "f_map": true, "f_trial": true, "f_feats": true, "f_face": true, "f_parts": true, "f_lore": true, "f_free": true, "f_anime": true, "f_green": true, "f_pbr": true, "f_dof": true, "f_water": true, "auto_drop": 0, "forge_taught": 0, "volume": 0.8, "music": 0.6, "half_damage": false, "text_scale": 1.0, "keys": {}}
+	"f_counter": true, "f_skill": true, "f_infuse": true, "f_shop": true, "f_bounty": true, "f_elite": true, "f_map": true, "f_trial": true, "f_feats": true, "f_face": true, "f_parts": true, "f_lab": true, "f_lore": true, "f_free": true, "f_anime": true, "f_green": true, "f_pbr": true, "f_dof": true, "f_water": true, "auto_drop": 0, "forge_taught": 0, "volume": 0.8, "music": 0.6, "half_damage": false, "text_scale": 1.0, "keys": {}}
 var mobile: bool = false      # 手機或平板
 var touch: bool = false       # 正在用觸控操作：顯示虛擬按鍵，介面放大
 var low: bool = false         # 目前是否為低畫質

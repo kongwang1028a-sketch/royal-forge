@@ -123,6 +123,12 @@ func _init() -> void:
 		c.hit(0.3, 0.0, 1.0, 0, true)
 	check(absf(a.measure()["bend"]) < 0.002 and absf(b.measure()["bend"]) > 0.004, "敲單側會彎")
 	check(c.length() > a.length() + 0.05, "尖頭鎚比較會變長")
+	for f: int in 4:
+		var e: Billet = Billet.stock("sword")
+		var v0: float = e.volume()
+		e.temp.fill(1080.0)
+		for i: int in 20: e.hit(0.1 + 0.05 * i, 0.3 if i % 2 else -0.3, 1.0, f, i % 3 == 0)
+		check(absf(e.volume() / v0 - 1.0) < 0.04, "敲打前後體積不變 %.3f" % (e.volume() / v0))
 	var cold: Billet = Billet.stock("sword")
 	cold.hit(0.3, 0.0, 1.0, 0, false)
 	check(is_equal_approx(cold.length(), Billet.stock("sword").length()), "冷的鋼敲不動")

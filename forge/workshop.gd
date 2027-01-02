@@ -283,7 +283,44 @@ func _learn_step(dt: float) -> void:
 func open_notes() -> void:
 	if busy or over: return
 	_up_all()
-	Lore.menu(notes, Callable(), "回到工坊")
+	Lore.menu(notes, Callable(), "回到工坊", [{"text": "實驗儀表", "right": "開" if Plus.on("lab") else "關",
+		"desc": "在右上角即時顯示這塊鋼的物理量：絕對溫度、輻射散熱功率、最強波長、相變溫度、麻田散鐵比例、真應變。\n\n看著數字做，比較容易理解公式。", "cb": func() -> void:
+			Settings.put("f_lab", not Plus.on("lab"))
+			open_notes()}])
+
+
+## 實驗儀表：用真實公式，從目前的鋼算出來
+func lab_text() -> String:
+	var b: Billet = s.b
+	var k: float = s.avg() + 273.0
+	var t: String = "\n\n實驗儀表　L"
+	t += "\n平均溫度　%d K（%d°C）" % [k, k - 273.0]
+	t += "\n輻射散熱　%.1f kW/m²" % (0.8 * 5.67e-8 * (pow(k, 4.0) - pow(298.0, 4.0)) / 1000.0)
+	t += "\n最強波長　%.1f 微米" % (2898.0 / k)
+	var ms: float = 539.0 - 423.0 * s.carbon
+	match station:
+		"fire", "quench":
+			t += "\n含碳量　%.2f%%" % s.carbon
+			t += "\n沃斯田鐵化　%d°C 以上" % ForgeMath.critical_temp(s.carbon)
+			if s.hard_mean() > 0.05:
+				t += "\n淬硬比例　%d%%" % roundi(s.hard_mean() * 100.0)
+				t += "\n回火最高溫　%d°C" % s.temper_mean()
+			else:
+				t += "\nMs（估計）　%d°C" % ms
+				t += "\n冷到 25°C 可得\n麻田散鐵約 %d%%" % roundi((1.0 - exp(-0.011 * (ms - 25.0))) * 100.0)
+		"anvil":
+			var o: Billet = Billet.stock(recipe)
+			var l: float = log(b.length() / o.length())
+			var h: float = 0.0
+			for i: int in Billet.N: h += log(b.th[i] / o.th[i]) / Billet.N
+			var w: float = 0.0
+			for i: int in Billet.N: w += log(maxf(0.01, b.zr[i] - b.zl[i]) / (o.zr[i] - o.zl[i])) / Billet.N
+			t += "\n真應變　長 %+.2f\n　寬 %+.2f　厚 %+.2f\n體積　%d%%" % [l, w, h, roundi(b.volume() / o.volume() * 100.0)]
+		"wheel":
+			if side != 0: t += "\n楔形機械利益　%.1f 倍" % (1.0 / (2.0 * tan(deg_to_rad(angle))))
+		"bench":
+			t += "\n含碳量　%.2f%%" % s.carbon
+	return t
 
 
 func _up_all() -> void:
@@ -422,6 +459,7 @@ func _update_labels() -> void:
 		if s.normalize_count > 0: t += "　正火 %d 次" % s.normalize_count
 		if station == "anvil": t += "\n" + FACES[face]
 		elif station == "wheel" and side != 0: t += "\n刃口角度　%d 度（%s）" % [angle, "薄，銳利但容易崩" if angle < 14 else ("標準" if angle <= 26 else "厚，耐用但不利")]
+		if Plus.on("lab"): t += lab_text() if not Settings.touch else lab_text().replace("　L", "")
 	info.text = t
 
 
@@ -621,6 +659,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		if k >= KEY_1 and k <= KEY_6: go(STATIONS[k - KEY_1][0])
 		elif k == KEY_ESCAPE: ui.toggle_settings()
 		elif k == KEY_N and Plus.on("lore"): open_notes()
+		elif k == KEY_L: Settings.put("f_lab", not Plus.on("lab"))
 		elif k == KEY_H: tip_on = not tip_on
 		elif k == KEY_R and station == "anvil": turn()
 		elif k == KEY_F and station == "anvil":

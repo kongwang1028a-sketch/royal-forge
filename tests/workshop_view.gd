@@ -179,7 +179,7 @@ func _ready() -> void:
 		w.open_notes()
 		await wait(0.3)
 		await snap("C筆記")
-		Lore.quiz(w.notes, Lore.entry("film"), Callable(), "回到工坊")
+		Lore.page(w.notes, Lore.entry("martensite"), Callable(), "回到工坊")
 		await wait(0.3)
 		await snap("D測驗")
 		w.notes.on_close = Callable()

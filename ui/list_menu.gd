@@ -129,6 +129,7 @@ func open(t: String, i: String, rows: Array, close_text: String = "關閉", afte
 			desc.text = d
 			if b.disabled:
 				confirm.visible = false)
+		b.set_meta("go", r.has("cb"))
 		var idx: int = n
 		b.pressed.connect(func() -> void:
 			if Settings.touch and d != "" and sel != idx:      # 手指沒有「滑過」：先看說明，再點一次執行
@@ -154,7 +155,7 @@ func _select(i: int, b: Button, d: String) -> void:
 	sel = i
 	sel_btn = b
 	desc.text = d
-	confirm.visible = Settings.touch and d != ""
+	confirm.visible = Settings.touch and d != "" and b.get_meta("go", true)
 	confirm.text = "確定：" + b.text
 
 

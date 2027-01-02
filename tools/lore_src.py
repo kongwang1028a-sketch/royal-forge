@@ -47,5 +47,8 @@ E = [
 ]
 ids = [e[0] for e in E]; assert len(set(ids)) == len(ids)
 for e in E: assert len(e) == 8 and len(set(e[7])) == 3 and len(e[3]) <= 32, e[0]
-json.dump([dict(zip(("id", "cat", "title", "short", "body", "hint", "q", "o"), e)) for e in E], open("data/lore.json", "w"), ensure_ascii=False, indent=1)
+from lore_deep import D
+assert set(D) == set(ids), set(D) ^ set(ids)
+for k, v in D.items(): assert len(set(v[2])) == 3 and len(v[0]) < 330, (k, len(v[0]))
+json.dump([dict(zip(("id", "cat", "title", "short", "body", "hint", "q", "o", "deep", "q2", "o2"), e + D[e[0]])) for e in E], open("data/lore.json", "w"), ensure_ascii=False, indent=1)
 print(len(E), "則")

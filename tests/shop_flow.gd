@@ -83,7 +83,7 @@ func _ready() -> void:
 	var e: Dictionary = Lore.entry(Lore.book().keys()[0])
 	for right: bool in [false, true, true]:
 		var gold: int = int(Game.st["gold"])
-		Lore.quiz(m.menu, e, Callable(), "返回")
+		Lore.quiz(m.menu, e, 1, Callable(), "返回")
 		for b: Node in m.menu.list.get_children():
 			if b is Button and ((b as Button).text == e["o"][0]) == right and (b as Button).text in e["o"]:
 				(b as Button).pressed.emit()
@@ -91,6 +91,11 @@ func _ready() -> void:
 		await wait(2)
 		print("    測驗 答對=", right, " 金幣變化 ", int(Game.st["gold"]) - gold)
 	check(Lore.solved() == 1, "測驗只算一次")
+	for x: Dictionary in Lore.data:
+		Lore.book()[x["id"]] = 0
+		Lore.page(m.menu, x, Callable(), "返回")
+		Lore.quiz(m.menu, x, 2, Callable(), "返回")
+	check(Lore.data.size() == 41, "41 則都能打開")
 	Lore.menu(m.menu, Callable())
 	await wait(2)
 	m.menu.close()

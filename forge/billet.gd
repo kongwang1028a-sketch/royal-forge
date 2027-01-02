@@ -83,6 +83,12 @@ func ring_at(x: float) -> int:
 	return N - 1
 
 
+func volume() -> float:
+	var s: float = 0.0
+	for i: int in N - 1: s += (zr[i] - zl[i] + zr[i + 1] - zl[i + 1]) * (th[i] + th[i + 1]) / 2.0 * ds[i]
+	return s
+
+
 func mean(k: String) -> float:
 	var s: float = 0.0
 	for v: float in get(k): s += v
@@ -131,8 +137,8 @@ func hit(x: float, u: float, power: float, face: int, peen: bool) -> Dictionary:
 			mid -= side * (half - new_half) * 0.5
 			zl[i] = mid - new_half
 			zr[i] = mid + new_half
-			th[i] *= exp(k * 0.45)
-			ds[i] *= exp(k * 0.4)
+			th[i] *= exp(k * 0.52)
+			ds[i] *= exp(k * 0.48)      # 三個方向的真應變相加為零：體積不變
 			cv[i] -= side * 0.011 * loc
 		else:
 			var k: float = (0.3 if peen else 0.27) * loc * clampf((th[i] - 0.01) / 0.016, 0.0, 1.0)

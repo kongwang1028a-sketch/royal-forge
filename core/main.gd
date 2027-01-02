@@ -785,7 +785,7 @@ func cook_menu() -> void:
 
 
 func lore_row(back: Callable) -> Array:
-	return [{"text": "鍛造筆記", "right": "%d／%d" % [Lore.book().size(), Lore.data.size()], "desc": "打鐵和旅行途中學到的物理、化學小知識。\n\n每一則都有小測驗，第一次答對得到 10 G。", "cb": func() -> void: Lore.menu(menu, back)}] if Plus.on("lore") else []
+	return [{"text": "鍛造筆記", "right": "%d／%d" % [Lore.book().size(), Lore.data.size()], "desc": "打鐵和旅行途中學到的物理、化學小知識。\n\n每一則都有公式與數字，還有基本題和進階題，第一次答對得到 10 G 和 20 G。", "cb": func() -> void: Lore.menu(menu, back)}] if Plus.on("lore") else []
 
 
 func desk_menu() -> void:
