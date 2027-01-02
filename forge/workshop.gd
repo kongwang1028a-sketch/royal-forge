@@ -78,6 +78,12 @@ var info: Label
 var tip: Label
 var tip_on: bool = true
 var hold_btn: Button
+var notes: ListMenu
+var card: PanelContainer
+var card_text: Label
+var card_t: float = 0.0
+var queue: Array = []
+var _seen_hot: bool = false
 var _adv: float = 0.0
 var _mesh_wait: float = 0.0
 var _time: float = 0.0
@@ -218,6 +224,75 @@ func _build_ui() -> void:
 	ui._dock(q, Control.SIZE_SHRINK_BEGIN, Control.SIZE_SHRINK_BEGIN)
 
 
+	notes = ListMenu.new()      # 鍛造筆記
+	add_child(notes)
+	card_text = ui._wrap(ui._label("", 25), 560)
+	card = PanelContainer.new()
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_theme_stylebox_override("panel", UiKit.flat(Color(0.09, 0.13, 0.17, 0.94), 8, 18, Color("#7fd0ff"), 2))
+	card.add_child(card_text)
+	card.visible = false
+	ui._dock(card, Control.SIZE_SHRINK_CENTER, Control.SIZE_SHRINK_BEGIN, [60, 28, 36, 34])
+
+
+## 學到一則小知識：排隊一張一張顯示，不打斷操作
+func learn(id: String) -> void:
+	var e: Dictionary = Lore.find(id)
+	if e.is_empty(): return
+	queue.append(e)
+	if queue.size() > 3: queue.pop_front()      # 太舊的不再跳出來，筆記本裡還是有
+
+
+func _learn_step(dt: float) -> void:
+	card_t -= dt
+	if card.visible and card_t <= 0.0:
+		card.visible = false
+		card_t = 2.5
+	elif not card.visible and card_t <= 0.0 and not queue.is_empty() and not over:
+		var e: Dictionary = queue.pop_back()
+		card_text.text = "新筆記%s\n%s\n%s" % ["" if Settings.touch else "　N 打開", e["title"], e["short"]]
+		card.visible = true
+		card_t = 9.0
+		Audio.play("click", -4.0, 1.5)
+	if s == null or over: return
+	var b: Billet = s.b
+	var hot: float = s.hottest()
+	if hot > 620.0: learn("glow")
+	match station:
+		"fire":
+			if float(b.coldest()[0]) < hot - 330.0 and hot > 700.0: learn("conduct")
+			if hot > 950.0 and s.hits > 3: learn("scale")
+			if s.is_burning: learn("burn")
+			if float(b.coldest()[0]) > ForgeMath.critical_temp(s.carbon) + 15.0: learn("austenite")
+			if s.hard_mean() > 0.4:
+				if s.temper_mean() > 205.0: learn("film")
+				if s.temper_mean() > 245.0: learn("temper")
+		"anvil":
+			var a: float = s.avg()
+			if a > 980.0: _seen_hot = true
+			elif _seen_hot and a < 900.0: learn("radiate")
+			if s.hits > 14 and b.mean("th") < 0.032: learn("thin")
+			if s.hits > 6 and _adv <= 0.0 and absf(float(b.measure()["bend"])) > 0.035: learn("curve")
+		"wheel":
+			if grinding:
+				learn("sparks")
+				if b.mean("gl") + b.mean("gr") > 0.5: learn("friction")
+				if b.mean("pol") > 0.35: learn("mirror")
+
+
+func open_notes() -> void:
+	if busy or over: return
+	_up_all()
+	Lore.menu(notes, Callable(), "回到工坊")
+
+
+func _up_all() -> void:
+	press = false
+	grab = ""
+	grinding = false
+	charge = -1.0
+
+
 func _btn(row: HBoxContainer, text: String, cb: Callable, on: bool = false, off: bool = false) -> Button:
 	var b: Button = ui.button(text, "", on)
 	b.disabled = off
@@ -290,6 +365,7 @@ func refresh_ui() -> void:
 	for i: int in STATIONS.size():
 		var id: String = STATIONS[i][0]
 		_btn(station_row, STATIONS[i][1] if Settings.touch else "%d %s" % [i + 1, STATIONS[i][1]], func() -> void: go(id), id == station, s == null and i > 0)
+	if Plus.on("lore"): _btn(station_row, "筆記" if Settings.touch else "筆記　N", open_notes)
 	if not ui.story: _btn(station_row, "離開", func() -> void: back_to_menu.emit())
 	if ui.story and (s == null or not s.touched):
 		_btn(station_row, "先不打了", func() -> void: done.emit(null, 0, -1, ""))
@@ -356,6 +432,7 @@ func s_furnace() -> float:
 func s_fuel() -> void:
 	if s:
 		s.fuel = minf(1.0, s.fuel + 0.4)
+		learn("charcoal")
 		Audio.play("mine", -8.0, 0.8)
 
 
@@ -398,6 +475,8 @@ func take() -> void:
 	side = -1
 	angle = 20.0
 	Audio.play("hit_good", -8.0, 1.3)
+	_seen_hot = false
+	learn("carbon")
 	go("fire")
 
 
@@ -407,6 +486,8 @@ func rack() -> void:
 	Audio.play("quench", -16.0, 0.5)
 	ui.toast("掛在架上，等它慢慢冷……", ForgeUI.INK, 1.0)
 	await get_tree().create_timer(0.9).timeout
+	if s.avg() > ForgeMath.critical_temp(s.carbon) + 15.0: learn("normal")
+	if s.hottest() > 300.0: learn("expand")
 	s.rack()
 	s.tick(0.02, PackedFloat32Array(), 0.0)
 	busy = false
@@ -425,6 +506,7 @@ func turn() -> void:
 
 func _angle(d: float) -> void:
 	angle = clampf(angle + d, 8.0, 44.0)
+	learn("edge")
 
 
 func magnet() -> void:
@@ -441,6 +523,7 @@ func magnet() -> void:
 		ui.toast("%s還吸得住，把那一段推進火裡" % ("前端" if last > 30 and s.b.temp[2] > lim else ("根部" if last < 15 else "有些地方")), ForgeUI.HOT, 1.8)
 		return
 	var stick: bool = cold > 2
+	if not stick: learn("curie")
 	Audio.play("magnet" if stick else "click", 0.0, 1.0 if stick else 0.6)
 	ui.toast("吸住了：還不夠熱" if stick else "吸不住了：再熱一點點就能淬火", ForgeUI.BAD if stick else ForgeUI.GOOD, 1.4)
 
@@ -448,6 +531,8 @@ func magnet() -> void:
 func _part(k: String, n: int) -> void:
 	s.parts[k] = (int(s.parts[k]) + 1) % n
 	_hilt(true)
+	if k == "grip": learn("handle")
+	if k == "pommel": learn("balance")
 	refresh_ui()
 
 
@@ -469,6 +554,8 @@ func finish() -> void:
 	(tip.get_parent() as Control).hide()
 	Audio.play("finish")
 	Settings.put("forge_taught", mini(9, int(Settings.values["forge_taught"]) + 1))
+	learn("hrc")
+	card.visible = false
 	ui.show_result(s, ForgeReport.diagnose(s), 0)
 
 
@@ -512,6 +599,9 @@ func _ray_z(z: float) -> Vector3:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if notes.is_open:
+		if e.is_action_pressed("menu") or e.is_action_pressed("ui_cancel"): notes.close()
+		return
 	if over or ui.settings_panel:
 		if e.is_action_pressed("menu"): ui.toggle_settings() if ui.settings_panel else null
 		return
@@ -530,6 +620,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		var k: int = e.physical_keycode
 		if k >= KEY_1 and k <= KEY_6: go(STATIONS[k - KEY_1][0])
 		elif k == KEY_ESCAPE: ui.toggle_settings()
+		elif k == KEY_N and Plus.on("lore"): open_notes()
 		elif k == KEY_H: tip_on = not tip_on
 		elif k == KEY_R and station == "anvil": turn()
 		elif k == KEY_F and station == "anvil":
@@ -647,6 +738,7 @@ func _strike(power: float) -> void:
 		if b.cut(target["x"], target["u"] * (1.0 if face == 0 else -1.0)):
 			Audio.play("hit_heavy", -2.0, 1.1)
 			s.touched = true
+			learn("chisel")
 			_sparks(1000.0, 30)
 			dirty = true
 		else:
@@ -657,6 +749,12 @@ func _strike(power: float) -> void:
 	var r: String = s.hammer(target["x"], target["u"], power, face, tool == 1)
 	dirty = true
 	Audio.play({"good": "hit_perfect", "soft": "hit_good", "cold": "hit_cold"}[r], lerpf(-7.0, 0.0, power), randf_range(0.93, 1.07) * (1.12 if tool == 1 else 1.0))
+	if r == "cold": learn("cold")
+	elif s.hits >= 3: learn("slip")
+	if s.hits >= 8: learn("anvil")
+	if s.hits >= 16: learn("volume")
+	if tool == 1 and r != "cold": learn("peen")
+	if power > 0.9 and s.hits > 4: learn("energy")
 	var t: float = b.temp[b.ring_at(target["x"])]
 	if r != "cold": _sparks(t, int(lerpf(16, 60, power)))
 	else: ui.toast("太冷了！再敲會裂", ForgeUI.BAD, 0.8)
@@ -676,9 +774,16 @@ func _lift() -> void:
 	match s.lift():
 		"crack":
 			Audio.play("crack")
+			learn("crack")
 			ui.toast("啪！裂開了", ForgeUI.BAD, 1.8)
-		"warp": ui.toast("淬硬了，但是放歪了，有點翹", ForgeUI.HOT, 1.8)
-		"ok": ui.toast("淬火成功，變硬了", ForgeUI.GOOD, 1.6)
+		"warp":
+			ui.toast("淬硬了，但是放歪了，有點翹", ForgeUI.HOT, 1.8)
+			learn("martensite")
+			learn("crack")
+		"ok":
+			ui.toast("淬火成功，變硬了", ForgeUI.GOOD, 1.6)
+			learn("martensite")
+			learn("oil")
 	dirty = true
 
 
@@ -686,7 +791,8 @@ func _lift() -> void:
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.05)
 	_time += dt
-	var paused: bool = ui.settings_panel != null
+	var paused: bool = ui.settings_panel != null or notes.is_open
+	if not paused: _learn_step(dt)
 	var blow: bool = false
 	if s and not paused and not over and not busy:
 		blow = _work(dt)
@@ -708,6 +814,7 @@ func _work(dt: float) -> bool:
 	if station == "fire":
 		if grab == "bellows" or Input.is_action_pressed("forge_main") or (hold_btn and is_instance_valid(hold_btn) and hold_btn.button_pressed):
 			blow = true
+			learn("bellows")
 			pump = (0.42 if ctx.get("bellows", false) else 0.33) * dt
 		k.resize(Billet.N)
 		var depth: float = smoothstep(0.62, 0.05, fire_at.y)
@@ -734,6 +841,7 @@ func _work(dt: float) -> bool:
 		if n > 0:
 			if not was_wet and s.hottest() > 250.0:
 				Audio.play("quench")
+				learn("steam")
 				world.splash(barrel)
 			was_wet = true
 			s.dip(dt, wet, barrel, tilt)

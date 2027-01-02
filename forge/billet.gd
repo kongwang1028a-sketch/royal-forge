@@ -229,7 +229,7 @@ func heat(dt: float, k: PackedFloat32Array, furnace: float, carbon: float) -> in
 			if goal > t: t += (goal - t) / (7.0 * clampf(th[i] / 0.036, 0.55, 1.3)) * dt
 			else: t += (goal - t) * 0.06 * dt
 		else:
-			t = ForgeMath.cool_step(t, dt * (0.55 if t > 950.0 else 0.4) * clampf(0.034 / th[i], 0.75, 1.5)) - 0.03 * (t - 25.0) * dt
+			t = ForgeMath.cool_step(t, dt * (0.55 if t > 950.0 else 0.4) * clampf(0.034 / th[i], 0.75, 1.5)) - (0.03 if t < 500.0 else 0.012) * (t - 25.0) * dt
 		temp[i] = t
 		if t > crit:
 			hard[i] = 0.0

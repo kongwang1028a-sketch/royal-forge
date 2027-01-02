@@ -177,6 +177,8 @@ func go(id: String, spawn: String, quick: bool = false) -> void:
 	hud.show_place(stage.data["name"])
 	await hud.fade_to(0.0, 0.3)
 	busy = false
+	var k: String = {"snow": "boil", "swamp": "methane", "waste": "rust", "lake": "reflect"}.get(id, "")
+	if k != "": Lore.tell(k)
 	if not stage.safe and not (Game.st["stats"] as Dictionary).has("hint"):      # 第一次出城時提示新動作
 		Plus.bump("hint")
 		if Plus.on("skill"):
@@ -706,11 +708,13 @@ func smelter_menu() -> void:
 	if Game.smelt_ready():
 		var s: Dictionary = Game.collect_smelt()
 		Audio.play("hit_good")
+		Lore.tell("slag")
 		Game.message.emit("取出 %d 塊%s：含碳量 %.2f%%，純度 %d" % [s["n"], s["name"], s["carbon"], roundi(float(s["purity"]) * 100)])
 		return
 	if not (Game.st["smelting"] as Dictionary).is_empty():
 		Game.message.emit("爐子還在燒，明天早上再來")
 		return
+	Lore.tell("reduce")
 	smelt_setup("iron_ore" if Game.count("iron_ore") >= 4 or Game.count("rich_ore") < 4 else "rich_ore", 5, 0.55)
 
 
@@ -776,12 +780,18 @@ func cook_menu() -> void:
 		Game.st["meal_bonus"] = int(Game.bal["food"]["cook_bonus"])
 		Audio.play("heal")
 		Game.message.emit("好香。飽足 +50，體力上限 +10")
+		Lore.tell("gelatin")
 		Game.spend("cook")}], "離開")
+
+
+func lore_row(back: Callable) -> Array:
+	return [{"text": "鍛造筆記", "right": "%d／%d" % [Lore.book().size(), Lore.data.size()], "desc": "打鐵和旅行途中學到的物理、化學小知識。\n\n每一則都有小測驗，第一次答對得到 10 G。", "cb": func() -> void: Lore.menu(menu, back)}] if Plus.on("lore") else []
 
 
 func desk_menu() -> void:
 	menu.open("祖父的書桌", "", [
-		{"text": "圖鑑與筆記", "cb": codex_menu, "desc": "鍛造知識、魔物弱點、常客情報。"},
+		{"text": "圖鑑與筆記", "cb": codex_menu, "desc": "鍛造知識、魔物弱點、常客情報。"}]
+		+ lore_row(desk_menu) + [
 		{"text": "店面升級", "cb": upgrade_menu, "desc": "買新的設備。"},
 		{"text": "訂單簿", "cb": orders_menu},
 		{"text": "作品紀錄", "cb": history_menu}]
@@ -1086,6 +1096,7 @@ func pause_menu() -> void:
 		{"text": "訂單簿", "cb": orders_menu},
 		{"text": "圖鑑與筆記", "cb": codex_menu},
 		{"text": "人物", "cb": people_menu, "desc": "常客的好感度與請託。"}]
+		+ lore_row(pause_menu)
 		+ ([{"text": "懸賞", "cb": plus.bounties_menu, "desc": "進行中的懸賞。"}] if Plus.on("bounty") else [])
 		+ ([{"text": "成就", "cb": func() -> void: plus.feats_menu(pause_menu)}] if Plus.on("feats") else []) + [
 		{"text": "操作說明", "cb": help_menu},

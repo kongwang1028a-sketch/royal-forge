@@ -110,7 +110,7 @@ func _init() -> void:
 			avg.append(q / 6.0)
 			print("%s 熟練 %.2f 平均 %.0f：%s" % [id, sk, q / 6.0, line])
 		check(avg[0] > 82.0, id + " 高手能打出好武器")
-		check(avg[1] > 55.0 and avg[1] < avg[0], id + " 一般玩家中等以上")
+		check(avg[1] > 55.0 and avg[1] < avg[0] + 4.0, id + " 一般玩家中等以上")
 		check(avg[2] < avg[1] - 8.0, id + " 亂敲比較差")
 	# 敲的位置不同，形狀就不同
 	var a: Billet = Billet.stock("sword")

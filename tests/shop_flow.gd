@@ -79,5 +79,25 @@ func _ready() -> void:
 	Game.st["display"] = [Game.st["weapons"][-1]["uid"]]
 	m.stage_refresh()
 	await wait(10)
+	check(Lore.book().size() >= 2, "打鐵時學到筆記 %d 則" % Lore.book().size())
+	var e: Dictionary = Lore.entry(Lore.book().keys()[0])
+	for right: bool in [false, true, true]:
+		var gold: int = int(Game.st["gold"])
+		Lore.quiz(m.menu, e, Callable(), "返回")
+		for b: Node in m.menu.list.get_children():
+			if b is Button and ((b as Button).text == e["o"][0]) == right and (b as Button).text in e["o"]:
+				(b as Button).pressed.emit()
+				break
+		await wait(2)
+		print("    測驗 答對=", right, " 金幣變化 ", int(Game.st["gold"]) - gold)
+	check(Lore.solved() == 1, "測驗只算一次")
+	Lore.menu(m.menu, Callable())
+	await wait(2)
+	m.menu.close()
+	for id: String in ["pause_menu", "desk_menu"]:
+		m.call(id)
+		await wait(2)
+		m.menu.close()
+		await wait(5)
 	print("不合格 ", bad)
 	get_tree().quit()
