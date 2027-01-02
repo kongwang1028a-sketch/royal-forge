@@ -35,10 +35,10 @@ p{margin:0;max-width:32em}
 {
   // 引擎與遊戲資料以 gzip 存放，這裡邊下載邊解壓，並顯示真實進度
   const packed = {'forge.wasm': ['../engine.bin', 'application/wasm'], 'forge.pck': ['game.bin', 'application/octet-stream']};
-  const total = 28388224, realFetch = window.fetch.bind(window);
+  const total = 28389108, realFetch = window.fetch.bind(window);
   const msg = document.getElementById('msg'), fill = document.getElementById('fill'), canvas = document.getElementById('canvas');
   const sub = document.getElementById('sub');
-  let got = 0, warm = 0, booted = false;
+  let gpu = null, got = 0, warm = 0, booted = false;
   // 整條進度＝下載 55%＋光影程式 25%＋暖爐 20%
   const draw = () => {
     if (!document.getElementById('load')) return clearInterval(tick);
@@ -61,6 +61,8 @@ p{margin:0;max-width:32em}
     const count = new TransformStream({transform(c, t) {
       got += c.byteLength;
       t.enqueue(c);
+    }, async flush() {      // 遊戲資料的結尾先扣住，等光影程式編好再啟動引擎：兩邊搶著用顯示卡會讓畫面凍住
+      if (name === 'forge.pck' && gpu) { await gpu; await ForgeGpu.idle(); }
     }});
     return new Response(r.body.pipeThrough(count).pipeThrough(new DecompressionStream('gzip')), {headers: {'Content-Type': p[1]}});
   };
@@ -74,10 +76,10 @@ p{margin:0;max-width:32em}
   else {
     const ready = new Promise(r => { window.forgeReady = r; });      // 遊戲把材質都準備好才收起載入畫面
     const begin = () => new Engine({canvas, canvasResizePolicy: 2, executable: 'forge', mainPack: 'forge.pck', focusCanvas: true, args: [],
-      fileSizes: {'forge.wasm': 39514754, 'forge.pck': 19432520}})
+      fileSizes: {'forge.wasm': 39514754, 'forge.pck': 19433800}})
     .startGame();
-    const gpu = window.ForgeGpu && !/nopool/.test(location.search) ? ForgeGpu.start(canvas) : Promise.resolve();
-    gpu.then(begin).then(() => { booted = true; setTimeout(window.forgeReady, 90000); return ready; }).then(() => {
+    if (window.ForgeGpu && !/nopool/.test(location.search)) gpu = ForgeGpu.start(canvas);
+    Promise.resolve(gpu).then(begin).then(() => { booted = true; setTimeout(window.forgeReady, 90000); return ready; }).then(() => {
       const load = document.getElementById('load'), go = document.getElementById('go');
       const start = () => { clearInterval(tick); load.remove(); canvas.focus(); };
       if (!matchMedia('(hover: none) and (pointer: coarse)').matches) return start();

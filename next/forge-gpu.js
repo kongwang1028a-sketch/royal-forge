@@ -3,7 +3,7 @@
 // 顯示卡驅動編譯；引擎之後要用到一模一樣的程式時，直接換成已經編好的那一份。清單沒有的，照引擎原本的方式編譯。
 window.ForgeGpu = (() => {
   const pool = new Map(), stat = {hit: 0, miss: 0, total: 0, done: 0, missed: []};
-  let gl, ext, wait = [], ready = Promise.resolve();
+  let gl, ext, need = [];
   const KEY = (v, f, tf) => v.length + '|' + f.length + '|' + hash(v) + '|' + hash(f) + '|' + (tf || '');
   function hash(s) {      // 兩個 32 位元雜湊合用；長度也比對，不會認錯
     let a = 5381, b = 52711;
@@ -68,7 +68,7 @@ window.ForgeGpu = (() => {
     const P = WebGL2RenderingContext.prototype, sh = new Map();
     const get = (i, type) => { let s = sh.get(i); if (!s) { s = P.createShader.call(gl, type); P.shaderSource.call(gl, s, text[i]); P.compileShader.call(gl, s); sh.set(i, s); known.add(text[i]); } return s; };
     const list = d.lists[guess()] || d.lists.high;
-    stat.total = list.length;
+    stat.total = d.need[guess()] || list.length;      // 開場要用的排在前面；其餘在背景慢慢編
     let n = 0;
     for (const [v, f, tf] of list) {
       const p = P.createProgram.call(gl);
@@ -76,15 +76,16 @@ window.ForgeGpu = (() => {
       if (tf) P.transformFeedbackVaryings.call(gl, p, tf[0], tf[1]);
       P.linkProgram.call(gl, p);
       const k = KEY(text[v], text[f], tf ? tf[0].join() + tf[1] : '');
-      (pool.get(k) || pool.set(k, []).get(k)).push(p); wait.push(p);
+      (pool.get(k) || pool.set(k, []).get(k)).push(p); if (need.length < stat.total) need.push(p);
       if (++n % 24 === 0) await new Promise(r => setTimeout(r));
     }
     for (const s of sh.values()) P.deleteShader.call(gl, s);      // 連結完才會真的釋放
   }
   function poll() {      // 已經編好幾組（不會等待）
-    if (ext) wait = wait.filter(p => gl.isContextLost() ? false : !WebGL2RenderingContext.prototype.getProgramParameter.call(gl, p, ext.COMPLETION_STATUS_KHR));
-    else wait = [];
-    return stat.done = stat.total - wait.length;
+    if (ext) need = need.filter(p => gl.isContextLost() ? false : !WebGL2RenderingContext.prototype.getProgramParameter.call(gl, p, ext.COMPLETION_STATUS_KHR));
+    else need = [];
+    return stat.done = stat.total - need.length;
   }
-  return {start: c => ready = start(c).catch(e => console.warn('預先編譯略過', e)), ready: () => ready, poll, stat, left: () => { poll(); return wait.length; }};
+  async function idle() { const t = performance.now(); while (poll() < stat.total && performance.now() - t < 60000) await new Promise(r => setTimeout(r, 100)); }
+  return {start: c => start(c).catch(e => console.warn('預先編譯略過', e)), poll, stat, idle, left: () => { poll(); return need.length; }};
 })();
