@@ -12,6 +12,7 @@ var low: bool = false         # 目前是否為低畫質
 var rich: bool = false        # 高畫質才有的水面反射、景深、4 倍柔邊
 var weak: bool = false        # 內建顯示晶片
 var gpu: String = ""
+var _shrink: String = ""
 
 
 func _ready() -> void:
@@ -119,5 +120,12 @@ func _view() -> void:
 			dpr = float(OS.get_environment("FORGE_TOUCH"))
 		f = minf(1.5, f * clampf(13.0 / 24.0 * dpr / base, 1.0, 1.5))
 	w.content_scale_factor = f
-	w.scaling_3d_scale = clampf([600.0, 760.0, 1300.0][level()] / size.y, 0.35, 1.0)
+	var k: float = clampf([600.0, 760.0, 1300.0][level()] / size.y, 0.35, 1.0)
+	if OS.has_feature("web"):
+		if _shrink == "": _shrink = "1" if str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('shrink')||''", true)) == "1" else "0"
+		if _shrink == "1": k = minf(k, 0.9)      # 錄製光影清單用：小視窗也走「縮小再放大」的畫法
+		# 告訴網頁目前的畫質：沒編過的光影程式先在背景編，下次開啟也照這個準備（tools/web/forge-gpu.js）
+		var name: String = ["low", "mid", "high"][level()] + ("_s" if k < 1.0 else "")
+		JavaScriptBridge.eval("window.ForgeGpu&&ForgeGpu.level('%s')" % name, true)
+	w.scaling_3d_scale = k
 	w.msaa_3d = Viewport.MSAA_4X if rich else Viewport.MSAA_DISABLED      # 柔邊佔掉一半以上的時間

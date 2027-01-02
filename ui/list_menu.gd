@@ -17,6 +17,7 @@ var custom: Control
 var last_index: int = 0
 var confirm: Button
 var closer: Button         # 觸控：固定在右上角的返回鍵
+var cross: Button          # 滑鼠：視窗右上角的關閉鍵
 var sel: int = -1          # 觸控：目前選到的列，再點一次才執行
 var sel_btn: Button
 
@@ -46,6 +47,10 @@ func _ready() -> void:
 		Audio.play("click")
 		close())
 	head.add_child(closer)
+	cross = UiKit.cross(func() -> void:
+		Audio.play("click")
+		close())
+	head.add_child(cross)
 	info = UiKit.label("", 23, UiKit.HOT, UiKit.bold())
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info.custom_minimum_size.x = 1190
@@ -102,6 +107,8 @@ func open(t: String, i: String, rows: Array, close_text: String = "關閉", afte
 	var first: Button = null
 	closer.visible = Settings.touch and close_text != ""
 	closer.text = close_text
+	cross.visible = not Settings.touch and close_text != ""
+	cross.tooltip_text = close_text
 	if close_text != "" and not Settings.touch:
 		rows = rows + [{"text": close_text, "cb": close}]
 	var n: int = 0

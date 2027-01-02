@@ -3,7 +3,7 @@ extends RefCounted
 ## 1.1 版新增功能的規則：鑲嵌、名聲、來客、行情、懸賞、成就、二周目、試煉祝福。
 ## 每一項都有開關（Settings 的 f_ 開頭），全部關掉就等於 1.0 版的玩法。
 
-const VERSION: String = "1.8"
+const VERSION: String = "1.8.1"
 ## [開關, 名稱, 說明]
 const FEATURES: Array = [
 	["lore", "鍛造筆記", "打鐵、煮飯、旅行時，會學到對應的物理與化學小知識，收進筆記本。\n\n按筆記可以看說明、公式與數字，還有兩題測驗。"],

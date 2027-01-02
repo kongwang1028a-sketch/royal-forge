@@ -40,15 +40,24 @@ static func run(m: Main) -> void:
 	UiKit.dock(bg, UiKit.label("正在暖爐……", 34, UiKit.INK, UiKit.serif()), Control.SIZE_SHRINK_CENTER, Control.SIZE_SHRINK_CENTER, [0, 0, 0, 0])
 	m.hud.root.visible = false
 	var tree: SceneTree = m.get_tree()
+	var at: int = Time.get_ticks_msec()
 	await tree.process_frame
 	await tree.process_frame
+	while _gpu_left() > 0 and Time.get_ticks_msec() - at < 60000:      # 網頁正在同時編譯所有光影程式，等它編完才不會卡住畫面
+		await tree.create_timer(0.1).timeout
+	_log("gpu", at)
+	_step(1)
 	await Audio.prepare()
+	_log("audio", at)
+	_step(2)
 	var seen: Dictionary = {}
 	Game.new_game()
 	Game.st["companion"] = "kai"
-	var list: Array = [["shop", "door"], ["field", "gate"], ["golem", ""]]
-	if not Settings.low:      # 手機少準備一些，載入才不會太久
-		list.insert(2, ["swamp", "camp"])
+	var list: Array = [["shop", "door"], ["field", "gate"]]
+	# 網頁版的其他場景由網頁在背景預先編譯（tools/web/forge-gpu.js），這裡只準備一開始會用到的。
+	# 錄製清單時（?record=1）和 Windows 版則全部跑過一遍
+	var full: bool = not OS.has_feature("web") or str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('record')||''", true)) == "1"
+	if full: list += [["swamp", "camp"], ["golem", ""]]
 	AudioServer.set_bus_mute(0, true)
 	for a: Array in list:
 		var s: Stage = Stage.create(a[0], a[1] if a[1] != "" else String(Game.load_json("stages")[a[0]]["spawns"].keys()[0]))
@@ -68,31 +77,52 @@ static func run(m: Main) -> void:
 		_hold(m)
 		await tree.process_frame
 		_effects(s)
-		s.env.fog_enabled = not s.env.fog_enabled      # 有霧和沒霧是兩套材質
-		for i: int in 3: await tree.process_frame
+		if full:
+			s.env.fog_enabled = not s.env.fog_enabled      # 有霧和沒霧是兩套材質
+			for i: int in 3: await tree.process_frame
 		s.queue_free()
 		await tree.process_frame
+		_log(a[0], at)
+		_step(mini(3 + list.find(a), 5))
 	Portrait.of(m.hud, "莉恩", (Story.PEOPLE["lien"] as Dictionary).merged({"lead": true}), Callable())
 	Portrait.of(m.hud, "莉恩-calm", (Story.PEOPLE["lien"] as Dictionary).merged({"lead": true, "calm": true}), Callable())
-	var f: Node3D = load("res://forge/forge_scene.tscn").instantiate()
-	m.add_child(f)
-	_show_all(f, seen)
-	for i: int in 12: await tree.process_frame      # 立繪也在這段時間拍好
-	_hold(m)
-	f.queue_free()
+	if full or not Plus.on("free"):      # 舊的打鐵流程，關掉「自由打鐵」才會用到
+		var f: Node3D = load("res://forge/forge_scene.tscn").instantiate()
+		m.add_child(f)
+		_show_all(f, seen)
+		for i: int in 6: await tree.process_frame
+		_hold(m)
+		f.queue_free()
+	_log("old", at)
+	_step(6)
 	var shop: Node3D = load("res://forge/workshop.tscn").instantiate()
 	m.add_child(shop)
 	shop.take()
 	shop.go("anvil")
 	_show_all(shop, seen)
-	for i: int in 6: await tree.process_frame
+	for i: int in 10: await tree.process_frame      # 立繪也在這段時間拍好
 	_hold(m)
 	shop.queue_free()
+	_log("workshop", at)
+	_step(7)
 	m._silence_forge()
 	await tree.process_frame
 	m.hud.root.visible = false
 	AudioServer.set_bus_mute(0, false)
 	cover.queue_free()
+
+
+static func _gpu_left() -> int:
+	if not OS.has_feature("web"): return 0
+	return int(JavaScriptBridge.eval("window.ForgeGpu?ForgeGpu.left():0", true))
+
+
+static func _step(i: int) -> void:
+	if OS.has_feature("web"): JavaScriptBridge.eval("window.forgeStep&&window.forgeStep(%d,7)" % i, true)
+
+
+static func _log(what: String, at: int) -> void:
+	if OS.has_feature("web"): print("WARM %s %d" % [what, Time.get_ticks_msec() - at])
 
 
 ## 把場上用到的每種材質貼在鏡頭前的小方片上，連目前看不到的特效也一起準備

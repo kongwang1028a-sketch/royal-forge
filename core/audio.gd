@@ -74,10 +74,13 @@ func prepare() -> void:
 			st.loop = true
 			_kept.append(st)
 			all.append(st)
+	var t: int = Time.get_ticks_msec()
 	for st: AudioStream in all:
 		if not AudioServer.is_stream_registered_as_sample(st):
 			AudioServer.register_stream_as_sample(st)
-			await get_tree().process_frame
+			if Time.get_ticks_msec() - t > 30:      # 一次做一小批，載入動畫才不會停住
+				await get_tree().process_frame
+				t = Time.get_ticks_msec()
 
 var _kept: Array = []
 

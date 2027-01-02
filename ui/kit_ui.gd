@@ -64,6 +64,22 @@ static func label(text: String, size: int = 24, c: Color = INK, font: Font = nul
 	return l
 
 
+## 視窗右上角的關閉鍵
+static func cross(cb: Callable) -> Button:
+	var b: Button = Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2.ONE * (74 if Settings.touch else 56)
+	b.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	b.tooltip_text = "關閉"
+	b.pressed.connect(cb)
+	b.draw.connect(func() -> void:
+		var m: Vector2 = b.size * 0.5
+		var r: float = b.size.y * 0.17
+		for d: Vector2 in [Vector2(r, r), Vector2(r, -r)]:
+			b.draw_line(m - d, m + d, HOT if b.is_hovered() else INK, 4.0, true))
+	return b
+
+
 static func dock(parent: Control, c: Control, h: int, v: int, m: Array) -> MarginContainer:
 	var box: MarginContainer = MarginContainer.new()
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)

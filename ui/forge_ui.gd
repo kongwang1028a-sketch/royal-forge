@@ -551,7 +551,12 @@ func toggle_settings() -> void:
 	v.custom_minimum_size.x = 640
 	v.add_theme_constant_override("separation", 16)
 	p.add_child(v)
-	v.add_child(_label("設定", 44, INK, serif))
+	var head: HBoxContainer = HBoxContainer.new()
+	var name_label: Label = _label("設定", 44, INK, serif)
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(name_label)
+	head.add_child(UiKit.cross(toggle_settings))
+	v.add_child(head)
 	var lv: Button = button("畫質：%s" % Settings.level_name(), "")
 	lv.pressed.connect(func() -> void:
 		Settings.put("quality", ["high", "low", "mid"][Settings.level()])      # 低→高→中→低
