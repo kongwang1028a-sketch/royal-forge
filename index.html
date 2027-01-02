@@ -12,37 +12,57 @@ canvas{display:block;outline:0}
 h1{margin:0;font:700 clamp(38px,8vw,72px)/1.1 "Noto Serif TC","Songti TC",PMingLiU,serif}
 p{margin:0;max-width:32em}
 .bar{width:min(420px,76vw);height:12px;border-radius:6px;background:#2d2224;overflow:hidden}
-.bar i{display:block;height:100%;width:0;background:#ffb052}
+.bar{position:relative}
+.bar i{display:block;height:100%;width:0;background:#ffb052;transition:width .25s}
+.bar b{position:absolute;inset:0;width:34%;background:linear-gradient(90deg,transparent,#fff6,transparent);animation:s 1.5s linear infinite;will-change:transform}
+@keyframes s{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
+#sub{font-size:15px;color:#bfae9c;min-height:1.6em}
 #go{display:none;font:700 24px/1 inherit;color:#f6ead8;background:#b8521d;border:3px solid #ffb052;border-radius:16px;padding:20px 44px}
 #turn{display:none;position:fixed;inset:0;z-index:9;place-content:center;justify-items:center;gap:22px;padding:28px;text-align:center;background:#1c1013;font-size:20px}
 #turn i{width:92px;height:52px;border:4px solid #ffb052;border-radius:10px;animation:t 2.4s ease-in-out infinite}
 @keyframes t{0%,25%{transform:rotate(-90deg)}60%,100%{transform:none}}
-@media(prefers-reduced-motion:reduce){#turn i{animation:none}}
+@media(prefers-reduced-motion:reduce){#turn i,.bar b{animation:none}}
 @media(orientation:portrait) and (hover:none) and (pointer:coarse){#turn{display:grid}}
 </style>
 </head>
 <body>
 <canvas id="canvas" tabindex="0">你的瀏覽器不支援遊戲畫面。</canvas>
-<div id="load"><h1>王都鍛造師</h1><p id="msg" role="status">正在生火……</p><div class="bar"><i id="fill"></i></div><button id="go" type="button">點這裡開始</button></div>
+<div id="load"><h1>王都鍛造師</h1><p id="msg" role="status">正在生火……</p><div class="bar"><i id="fill"></i><b></b></div><p id="sub"></p><button id="go" type="button">點這裡開始</button></div>
 <div id="turn"><i></i><p>請把手機轉成橫向</p><p style="font-size:16px;color:#bfae9c">畫面沒有跟著轉的話，請先關掉手機的「直向鎖定」。</p></div>
+<script src="forge-gpu.js"></script>
 <script src="forge.js"></script>
 <script>
 {
   // 引擎與遊戲資料以 gzip 存放，這裡邊下載邊解壓，並顯示真實進度
   const packed = {'forge.wasm': ['engine.bin', 'application/wasm'], 'forge.pck': ['game.bin', 'application/octet-stream']};
-  const total = 28388490, realFetch = window.fetch.bind(window);
+  const total = 28389272, realFetch = window.fetch.bind(window);
   const msg = document.getElementById('msg'), fill = document.getElementById('fill'), canvas = document.getElementById('canvas');
-  let got = 0;
+  const sub = document.getElementById('sub');
+  let gpu = null, got = 0, warm = 0, booted = false;
+  // 整條進度＝下載 55%＋光影程式 25%＋暖爐 20%
+  const draw = () => {
+    if (!document.getElementById('load')) return clearInterval(tick);
+    const g = window.ForgeGpu, n = g ? g.poll() : 0, all = g ? g.stat.total : 0;
+    fill.style.width = 55 * Math.min(1, got / total) + 25 * (all ? n / all : booted ? 1 : 0) + 20 * warm + '%';
+    if (warm > 0) { msg.textContent = '正在暖爐……'; sub.textContent = ''; }
+    else if (got < total) { msg.textContent = `正在生火…… ${(got / 1e6).toFixed(0)}／${(total / 1e6).toFixed(0)} MB`; }
+    else if (all && n < all) { msg.textContent = `正在準備光影…… ${n}／${all}`; sub.textContent = '第一次開啟會久一點，之後會快很多'; }
+    else msg.textContent = '爐子熱了，準備開工……';
+  };
+  const tick = setInterval(draw, 200);
+  window.forgeStep = (i, n) => { warm = i / n; draw(); };
+  const early = {};
+  for (const k in packed) { early[k] = realFetch(packed[k][0]); early[k].catch(() => {}); }      // 先開始下載，不等光影清單
   window.fetch = async (url, opt) => {
     const name = String(url.url || url).split('?')[0].split('/').pop(), p = packed[name];
     if (!p) return realFetch(url, opt);
-    const r = await realFetch(p[0]);
+    const r = await (early[name] || realFetch(p[0])); delete early[name];
     if (!r.ok) throw new Error('下載失敗（' + r.status + '）');
     const count = new TransformStream({transform(c, t) {
       got += c.byteLength;
-      fill.style.width = Math.min(100, got / total * 100) + '%';
-      msg.textContent = got < total ? `正在生火…… ${(got / 1e6).toFixed(0)}／${(total / 1e6).toFixed(0)} MB` : '爐子熱了，準備開工……';
       t.enqueue(c);
+    }, async flush() {      // 遊戲資料的結尾先扣住，等光影程式編好再啟動引擎：兩邊搶著用顯示卡會讓畫面凍住
+      if (name === 'forge.pck' && gpu) { await gpu; await ForgeGpu.idle(); }
     }});
     return new Response(r.body.pipeThrough(count).pipeThrough(new DecompressionStream('gzip')), {headers: {'Content-Type': p[1]}});
   };
@@ -55,13 +75,16 @@ p{margin:0;max-width:32em}
   if (!('DecompressionStream' in window) || !Engine.isWebGLAvailable(2)) fail('瀏覽器缺少需要的功能');
   else {
     const ready = new Promise(r => { window.forgeReady = r; });      // 遊戲把材質都準備好才收起載入畫面
-    new Engine({canvas, canvasResizePolicy: 2, executable: 'forge', mainPack: 'forge.pck', focusCanvas: true, args: [],
-      fileSizes: {'forge.wasm': 39514754, 'forge.pck': 19431640}})
-    .startGame().then(() => { msg.textContent = '正在暖爐，第一次會久一點……'; setTimeout(window.forgeReady, 60000); return ready; }).then(() => {
+    const begin = () => new Engine({canvas, canvasResizePolicy: 2, executable: 'forge', mainPack: 'forge.pck', focusCanvas: true, args: [],
+      fileSizes: {'forge.wasm': 39514754, 'forge.pck': 19434008}})
+    .startGame();
+    if (window.ForgeGpu && !/nopool/.test(location.search)) gpu = ForgeGpu.start(canvas);
+    Promise.resolve(gpu).then(begin).then(() => { booted = true; setTimeout(window.forgeReady, 90000); return ready; }).then(() => {
       const load = document.getElementById('load'), go = document.getElementById('go');
-      const start = () => { load.remove(); canvas.focus(); };
+      const start = () => { clearInterval(tick); load.remove(); canvas.focus(); };
       if (!matchMedia('(hover: none) and (pointer: coarse)').matches) return start();
       // 手機：按一下才進入，順便要求全螢幕與橫向（iPhone 不支援時會直接開始）
+      clearInterval(tick); sub.textContent = '';
       msg.textContent = '左手拖動移動，右手按按鈕';
       document.querySelector('.bar').remove();
       go.style.display = 'block';
