@@ -3,7 +3,8 @@
 // 顯示卡驅動編譯；引擎之後要用到一模一樣的程式時，直接換成已經編好的那一份。清單沒有的，照引擎原本的方式編譯。
 window.ForgeGpu = (() => {
   const pool = new Map(), stat = {hit: 0, miss: 0, total: 0, done: 0, missed: []};
-  let gl, ext, need = [];
+  let gl, ext, data, words, owed = 0, need = [];      // owed：必須編、但還沒送出的數量
+  const sent = {}, asked = new Set();
   const KEY = (v, f, tf) => v.length + '|' + f.length + '|' + hash(v) + '|' + hash(f) + '|' + (tf || '');
   function hash(s) {      // 兩個 32 位元雜湊合用；長度也比對，不會認錯
     let a = 5381, b = 52711;
@@ -65,27 +66,43 @@ window.ForgeGpu = (() => {
     clearTimeout(t);
     const lines = d.lines, text = d.shaders.map(run => { const o = []; for (let i = 0; i < run.length; i += 2) for (let j = 0; j < run[i + 1]; j++) o.push(lines[run[i] + j]); return o.join('\n'); });
     hook();
-    const P = WebGL2RenderingContext.prototype, sh = new Map();
-    const get = (i, type) => { let s = sh.get(i); if (!s) { s = P.createShader.call(gl, type); P.shaderSource.call(gl, s, text[i]); P.compileShader.call(gl, s); sh.set(i, s); known.add(text[i]); } return s; };
-    const list = d.lists[guess()] || d.lists.high;
-    stat.total = d.need[guess()] || list.length;      // 開場要用的排在前面；其餘在背景慢慢編
+    data = d; words = text;
+    level(guess());      // 送出後就返回，編譯在背景進行
+  }
+  // 把某個畫質的清單送去編譯。一次只送一小批，同時在編的也有上限，載入動畫才不會停住
+  async function send(level) {
+    const P = WebGL2RenderingContext.prototype, list = data.lists[level] || data.lists.high, first = data.need[level] || list.length, count = {};
+    const todo = list.map((x, i) => [x, i < first]).filter(([[v, f, tf]]) => {      // 另一個畫質已經送過的不重複
+      const id = v + ',' + f + ',' + JSON.stringify(tf || 0); count[id] = (count[id] || 0) + 1;
+      return count[id] > (sent[id] || 0) && (sent[id] = count[id]);
+    });
+    stat.total += todo.filter(x => x[1]).length; owed += todo.filter(x => x[1]).length;
+    const sh = new Map(), busy = new Set();
+    const get = (i, type) => { let s = sh.get(i); if (!s) { s = P.createShader.call(gl, type); P.shaderSource.call(gl, s, words[i]); P.compileShader.call(gl, s); sh.set(i, s); known.add(words[i]); } return s; };
     let n = 0;
-    for (const [v, f, tf] of list) {
+    for (const [[v, f, tf], must] of todo) {
+      if (gl.isContextLost()) { owed = 0; return; }
       const p = P.createProgram.call(gl);
       P.attachShader.call(gl, p, get(v, gl.VERTEX_SHADER)); P.attachShader.call(gl, p, get(f, gl.FRAGMENT_SHADER));
       if (tf) P.transformFeedbackVaryings.call(gl, p, tf[0], tf[1]);
       P.linkProgram.call(gl, p);
-      const k = KEY(text[v], text[f], tf ? tf[0].join() + tf[1] : '');
-      (pool.get(k) || pool.set(k, []).get(k)).push(p); if (need.length < stat.total) need.push(p);
-      if (++n % 24 === 0) await new Promise(r => setTimeout(r));
+      const k = KEY(words[v], words[f], tf ? tf[0].join() + tf[1] : '');
+      (pool.get(k) || pool.set(k, []).get(k)).push(p); busy.add(p); if (must) { need.push(p); owed--; }
+      if (++n % 8) continue;
+      do {
+        await new Promise(r => setTimeout(r, 4));
+        for (const q of busy) if (!ext || P.getProgramParameter.call(gl, q, ext.COMPLETION_STATUS_KHR)) busy.delete(q);
+      } while (busy.size > 40);
     }
     for (const s of sh.values()) P.deleteShader.call(gl, s);      // 連結完才會真的釋放
   }
+  // 遊戲讀完設定後回報真正的畫質；和猜的不同就補編
+  function level(q) { if (data && !asked.has(q)) { asked.add(q); send(q).catch(e => { owed = 0; console.warn(e); }); } }
   function poll() {      // 已經編好幾組（不會等待）
     if (ext) need = need.filter(p => gl.isContextLost() ? false : !WebGL2RenderingContext.prototype.getProgramParameter.call(gl, p, ext.COMPLETION_STATUS_KHR));
     else need = [];
-    return stat.done = stat.total - need.length;
+    return stat.done = stat.total - need.length - owed;
   }
   async function idle() { const t = performance.now(); while (poll() < stat.total && performance.now() - t < 60000) await new Promise(r => setTimeout(r, 100)); }
-  return {start: c => start(c).catch(e => console.warn('預先編譯略過', e)), poll, stat, idle, left: () => { poll(); return need.length; }};
+  return {level, start: c => start(c).catch(e => { owed = 0; console.warn('預先編譯略過', e); }), poll, stat, idle, left: () => { poll(); return need.length + owed; }};
 })();
