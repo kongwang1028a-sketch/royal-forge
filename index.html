@@ -30,7 +30,7 @@ p{margin:0;max-width:32em}
 {
   // 引擎與遊戲資料以 gzip 存放，這裡邊下載邊解壓，並顯示真實進度
   const packed = {'forge.wasm': ['engine.bin', 'application/wasm'], 'forge.pck': ['game.bin', 'application/octet-stream']};
-  const total = 28367960, realFetch = window.fetch.bind(window);
+  const total = 28388490, realFetch = window.fetch.bind(window);
   const msg = document.getElementById('msg'), fill = document.getElementById('fill'), canvas = document.getElementById('canvas');
   let got = 0;
   window.fetch = async (url, opt) => {
@@ -56,7 +56,7 @@ p{margin:0;max-width:32em}
   else {
     const ready = new Promise(r => { window.forgeReady = r; });      // 遊戲把材質都準備好才收起載入畫面
     new Engine({canvas, canvasResizePolicy: 2, executable: 'forge', mainPack: 'forge.pck', focusCanvas: true, args: [],
-      fileSizes: {'forge.wasm': 39514754, 'forge.pck': 19400840}})
+      fileSizes: {'forge.wasm': 39514754, 'forge.pck': 19431640}})
     .startGame().then(() => { msg.textContent = '正在暖爐，第一次會久一點……'; setTimeout(window.forgeReady, 60000); return ready; }).then(() => {
       const load = document.getElementById('load'), go = document.getElementById('go');
       const start = () => { load.remove(); canvas.focus(); };
